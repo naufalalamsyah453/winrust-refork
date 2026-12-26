@@ -248,7 +248,7 @@ impl Fm {
     /// Recycle Bin and what is inside an archive: nothing goes into those.
     fn tab_dir(&self, i: usize) -> Option<PathBuf> {
         let p = if i == self.active { self.dir.clone() } else { self.tabs.get(i)?.clone() };
-        (p != pc_dir() && p != bin_dir() && crate::zipx::split_zip(&p).is_none()).then_some(p)
+        (p != pc_dir() && p != bin_dir() && crate::zipx::split_zip(&p).is_none() && !crate::wpdpath::is_wpd(&p)).then_some(p)
     }
 
     /// Files are dragged over `(x, y)` at `now` (ms): the tab they have stayed over, that is not the shown one, for as long as it takes to
@@ -569,8 +569,9 @@ impl App for Fm {
             }
             i if (ID_DEVICE..ID_DEVICE + MAX_DEVICES as Id).contains(&i) => {
                 if b == Button::Left {
+                    // a phone is a place like a drive: its folders are listed here
                     if let Some(name) = self.places.devices.get((i - ID_DEVICE) as usize).cloned() {
-                        self.be.run(self.hwnd, Do::PortableDevice(self.dir.clone(), name));
+                        self.go(crate::wpdpath::path(&[name]), cx);
                     }
                 }
             }
@@ -992,7 +993,7 @@ fn from_bin(paths: &[String]) -> bool {
 /// Whether items of the bin may be dropped on `to`: a folder on disk (not the bin, This PC or what is inside an archive) on the drive of
 /// the bin they are in. Another drive is Restore's: a rename does not go there.
 fn bin_target(paths: &[String], to: &std::path::Path) -> bool {
-    to != bin_dir() && to != pc_dir() && crate::zipx::split_zip(to).is_none() && paths.iter().all(|p| crate::recycle::same_drive(std::path::Path::new(p), to))
+    to != bin_dir() && to != pc_dir() && crate::zipx::split_zip(to).is_none() && !crate::wpdpath::is_wpd(to) && paths.iter().all(|p| crate::recycle::same_drive(std::path::Path::new(p), to))
 }
 
 /// How far a notch of the wheel moves the list (3 rows).

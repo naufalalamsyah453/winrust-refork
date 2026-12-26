@@ -406,6 +406,13 @@ impl Fm {
             v.push((self.label_of(&bin_dir()), bin_dir()));
             return v;
         }
+        if let Some(parts) = crate::wpdpath::split(&self.dir) { // a phone: This PC, the device, its storage, the folders
+            v.push((self.label_of(&pc_dir()), pc_dir()));
+            for i in 1..=parts.len() {
+                v.push((parts[i - 1].clone(), crate::wpdpath::path(&parts[..i])));
+            }
+            return v;
+        }
         let mut acc = std::path::PathBuf::new();
         let mut first = true;
         for comp in self.dir.components() {

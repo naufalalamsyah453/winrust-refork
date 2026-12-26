@@ -260,6 +260,9 @@ impl Backend for Real {
     }
 
     fn is_target(&self, p: &Path) -> bool {
+        if let Some(parts) = crate::wpdpath::split(p) {
+            return parts.is_empty() || crate::portable_devices::wpd_is_dir(&parts);
+        }
         p.is_dir() || crate::zipx::split_zip(p).is_some()
     }
 

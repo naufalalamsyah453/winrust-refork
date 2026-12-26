@@ -188,10 +188,37 @@ pub(crate) fn materialize(arc: &Path, names: &[String]) -> Result<Vec<PathBuf>, 
 
 /// `paths` as files on disk: unchanged, or taken out of the archive they are in first.
 pub(crate) fn real_paths(paths: &[PathBuf]) -> Result<Vec<PathBuf>, String> {
+    if let Some(r) = wpd_materialize(paths) { return r; }
     match zip_names(paths) {
         Some((arc, names)) => materialize(&arc, &names),
         None => Ok(paths.to_vec()),
     }
+}
+
+/// Things on a phone (`wpdpath`) as real files in a temp folder, the way [`materialize`] does it for an archive. `None` when `paths` is
+/// not on a device (a path that is, with one that is not among them, is an error: they cannot be taken together). Folders of earlier days
+/// are cleaned up here.
+pub(crate) fn wpd_materialize(paths: &[PathBuf]) -> Option<Result<Vec<PathBuf>, String>> {
+    static N: AtomicUsize = AtomicUsize::new(0);
+    if !paths.iter().any(|p| wpdpath::is_wpd(p)) { return None; }
+    let root = env::temp_dir().join("WinRust-wpd");
+    for e in fs::read_dir(&root).into_iter().flatten().flatten() {
+        if e.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|a| a > std::time::Duration::from_secs(86_400)) {
+            let _ = fs::remove_dir_all(e.path());
+        }
+    }
+    let out = root.join(format!("{}-{}", std::process::id(), N.fetch_add(1, Relaxed)));
+    let mut done = Vec::with_capacity(paths.len());
+    for p in paths {
+        let Some(parts) = wpdpath::split(p).filter(|v| v.len() >= 2) else {
+            return Some(Err("These cannot be taken from the phone together with other things. Select only what is on the phone.".into()));
+        };
+        match portable_devices::wpd_fetch(&parts, &out) {
+            Ok(f) => done.push(f),
+            Err(e) => return Some(Err(e)),
+        }
+    }
+    Some(Ok(done))
 }
 
 /// A `.zip` by its name.
@@ -202,6 +229,15 @@ pub(crate) fn look_zip(p: &Path) -> bool { p.extension().is_some_and(|e| e.eq_ig
 /// success) once the start returned; 0 for none.
 pub(crate) fn open_file(h: HWND, p: PathBuf, done: u32) {
     let asked = p.clone();
+    if let Some(r) = wpd_materialize(std::slice::from_ref(&p)) {
+        match r {
+            Ok(mut v) => return open_file(h, v.remove(0), done),
+            Err(e) => {
+                told(h as isize, done, asked, 0);
+                return warn(h, &e);
+            }
+        }
+    }
     let p = match zip_names(std::slice::from_ref(&p)) {
         Some((arc, names)) => match materialize(&arc, &names) {
             Ok(mut v) => v.remove(0),

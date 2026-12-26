@@ -160,6 +160,17 @@ pub(crate) fn label(dir: &Path) -> String {
 /// Rows of `dir`, folders first. Desktop mode merges the public desktop (absolute names) and hides hidden files.
 /// None = `dir` itself is unreadable.
 pub(crate) fn rows_of(dir: &Path) -> Option<Vec<Row>> {
+    if !desk() && let Some(parts) = wpdpath::split(dir) { // a phone or camera: what the device lists, read only
+        let items = if parts.is_empty() {
+            portable_devices::names().into_iter().map(|name| portable_devices::WpdItem { name, dir: true, size: 0 }).collect()
+        } else {
+            portable_devices::wpd_list(&parts).ok()?
+        };
+        let mut rows: Vec<Row> = items.into_iter().map(|i| Row { name: i.name, dir: i.dir, size: i.size, time: 0, icon: -1, hdr: false }).collect();
+        sort_rows(&mut rows, SORT_COL.load(Relaxed), SORT_ASC.load(Relaxed));
+        add_headers(&mut rows);
+        return Some(rows);
+    }
     if !desk() && let Some((arc, inner)) = zipx::split_zip(dir) { // inside a .zip: its entries are the rows
         let mut rows: Vec<Row> = zipx::list_dir(&arc, &inner).ok()?.into_iter().map(|i| Row { name: i.name, dir: i.dir, size: i.size, time: zipx::dos_to_filetime(i.time), icon: -1, hdr: false }).collect();
         sort_rows(&mut rows, SORT_COL.load(Relaxed), SORT_ASC.load(Relaxed));
