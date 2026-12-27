@@ -57,7 +57,7 @@
 | v0.8.47 | Several files can be picked again: the picker waits for the dialog's file view before deciding. After a choice the original dialog stays out of sight until it closes (it only returns when it asks something, such as replacing a file). |
 | v0.8.48 | Settings → About has a row that opens Windows Security's own exclusions page, so you can add one yourself. WinRust never adds, reads or changes an exclusion itself. |
 | v0.8.49 | Fixed that row: the click did nothing (its link scheme was not allow-listed). Reworded it around WinRust specifically, and it now names the exact folder to add. |
-| v0.8.66 | Fix: the title of a dialog ("Delete … permanently?") with a long file name ran out of the box; it now wraps to up to three lines. |
+| v0.8.66 | Fix: the title of a dialog ("Delete … permanently?") with a long file name ran out of the box; it now wraps to up to three lines. Fix (probable cause): Firefox showed "Save as" twice, the bar now waits longer for a confirmed dialog to close. |
 | v0.8.65 | Fix: opening or copying a file from a phone failed with "Invalid device stream length" (the end of the file was read as an error). |
 | v0.8.64 | Fix: a phone did not show up in the sidebar (the window refreshed the list from a thread whose COM mode the device code refused). A failure to list devices is written to `portable.log`. |
 | v0.8.63 | A phone or camera is a place like a drive: its folders open in the file manager window (read only: open, copy, drag out). A USB drive is no longer listed twice. |
@@ -79,6 +79,8 @@
 ### Changes in v0.8.66
 
 - **Long names in dialog titles.** A title such as `Delete "<long file name>" permanently?` was drawn on one line and ran past the edges of the box. The title now wraps (at most three lines, then an ellipsis) and the box grows to fit.
+
+- **Firefox showed "Save as" twice (probable cause, not confirmed on a desktop).** After the WinRust picker answers, the bar confirms the application's own dialog and waited 0.6 s for it to close; a slow application took longer and the bar then showed the original dialog again. It now waits up to 5 s and shows the original only when the dialog is disabled (it opened a question of its own) or is still there after that.
 
 ### Changes in v0.8.65
 

@@ -361,7 +361,7 @@ pub fn assist(){
         }else{
             // the choice is made: confirm the dialog (Open, Save or Select folder) so the application receives it
             PostMessageW(dialog,WM_COMMAND,IDOK as usize,0);
-            if wait_closed(dialog,600){settle(dialog,owner)}
+            if closed_or_asking(dialog,5000){settle(dialog,owner)}
             else{bring_back(dialog,home)} // it asks something (or refused): the person must see it
         }
     }
@@ -372,10 +372,13 @@ fn needs_original(mode:Mode,paths:&[PathBuf])->bool{
     mode==Mode::Save && paths.iter().any(|p|p.exists())
 }
 
-/// Whether the dialog is gone within `ms` milliseconds.
-unsafe fn wait_closed(dialog:HWND,ms:u64)->bool{
+/// Waits for the confirmed dialog to go away: true when it is gone, false as soon as it is disabled (it opened a question of its own, which
+/// the person must answer) or when `ms` milliseconds passed. A slow application (a browser saving a download) can take longer than a
+/// second to close it; showing the original dialog again then looked like a second "Save as".
+unsafe fn closed_or_asking(dialog:HWND,ms:u64)->bool{
     for _ in 0..ms.div_ceil(25){
         if unsafe{IsWindow(dialog)}==0{return true}
+        if unsafe{GetWindowLongPtrW(dialog,GWL_STYLE)}&(WS_DISABLED as isize)!=0{return false}
         std::thread::sleep(std::time::Duration::from_millis(25));
     }
     (unsafe{IsWindow(dialog)})==0

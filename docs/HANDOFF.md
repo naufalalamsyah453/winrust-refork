@@ -272,3 +272,9 @@ BELUM dicoba di desktop/perangkat asli. Yang perlu dilihat: buka foto dari HP, s
 Laporan user (tangkapan layar "Delete “Facebook-v589...apk” permanently?"): judul keluar dari kotak dialog. Penyebab: `ui/src/widgets/overlay.rs` menggambar judul dengan `c.text` satu baris. Kini `c.text_wrapped` (tinggi baris 22, maksimum 3 baris, lalu elipsis); tinggi kotak dihitung dari `c.lines(&d.title, ...)`. Berlaku untuk semua `Dialog`.
 
 BELUM dilihat di desktop. Periksa: judul satu baris tetap rapi (tidak terpotong bagian bawah hurufnya), nama panjang membungkus di tanda hubung/titik atau di tengah kata.
+
+## Dugaan perbaikan: Firefox memunculkan dialog Save As dua kali (27 Desember 2026)
+
+Laporan user: "firefox mengeluarkan 2 kali dialog save as" (tanpa tangkapan layar). Belum ada bukti penyebab; dugaan dari `plugins/topbar/src/file_assist.rs::assist`: setelah picker WinRust menjawab, dialog asli dikonfirmasi (`IDOK`) lalu ditunggu `wait_closed(600)`; bila aplikasi lambat menutupnya, `bring_back` menampilkan dialog asli lagi, yang tampak seperti dialog kedua. Kini `closed_or_asking(dialog,5000)`: menunggu sampai 5 detik, berhenti lebih awal bila dialog dinonaktifkan (`WS_DISABLED`, artinya aplikasi membuka pertanyaan sendiri seperti konfirmasi timpa berkas).
+
+BELUM dicoba di Firefox asli. Bila masih dua kali, perlu tahu: dialog kedua itu picker WinRust atau dialog Windows asli, dan apakah "Pilih file picker WinRust" (server COM `file_dialog_server`) dan bantuan dialog (`AssistFileDialogs`) aktif bersamaan di Settings.
