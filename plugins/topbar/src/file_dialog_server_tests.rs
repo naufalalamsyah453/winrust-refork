@@ -219,7 +219,8 @@ fn a_save_name_that_does_not_exist_yet_is_still_an_item() {
         assert_eq!(sigdn(SIGDN_NORMALDISPLAY), "new-name.jpg");
         let parent = item.GetParent().unwrap();
         let p = parent.GetDisplayName(SIGDN_FILESYSPATH).unwrap();
-        assert_eq!(p.to_string().unwrap().to_lowercase(), dir.to_string_lossy().to_lowercase());
+        // CI's temp folder can be an 8.3 short name (RUNNER~1): the shell answers with the long one, so compare the last part
+        assert_eq!(Path::new(&p.to_string().unwrap()).file_name(), dir.file_name());
         CoTaskMemFree(Some(p.0.cast::<c_void>().cast_const()));
         let attrs = item.GetAttributes(SFGAO_FILESYSTEM).unwrap();
         assert_eq!(attrs.0 & SFGAO_FILESYSTEM.0, SFGAO_FILESYSTEM.0);
