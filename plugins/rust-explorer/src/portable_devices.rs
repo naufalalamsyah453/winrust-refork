@@ -14,7 +14,7 @@ use windows::{
     core::{GUID,PCWSTR,PWSTR,Interface,w},
     Win32::{
         Devices::PortableDevices::*,
-        Foundation::{GENERIC_READ,GENERIC_WRITE},
+        Foundation::{GENERIC_READ,GENERIC_WRITE,RPC_E_CHANGED_MODE},
         System::Com::{CoCreateInstance,CoInitializeEx,CoTaskMemFree,CoUninitialize,CLSCTX_INPROC_SERVER,COINIT_MULTITHREADED,IStream,STGM_READ,STGC_DEFAULT},
     },
 };
@@ -312,8 +312,21 @@ fn discover()->WpdResult<Catalog>{
 /// The names of the portable devices that are connected now, for the sidebar (nothing is opened or read from them). Empty when the
 /// list cannot be made (a thread whose COM mode is another one, no device manager).
 pub(crate) fn names()->Vec<String>{
-    let Ok(_apartment)=ComApartment::new()else{return Vec::new()};
-    discover().map(|c|c.entries.into_iter().map(|e|e.name).filter(|n|!is_drive_root(n)).collect()).unwrap_or_default()
+    let _apartment=match ComApartment::new(){Ok(a)=>a,Err(e)=>{log_failure(&e);return Vec::new()}};
+    match discover(){
+        Ok(c)=>c.entries.into_iter().map(|e|e.name).filter(|n|!is_drive_root(n)).collect(),
+        Err(e)=>{log_failure(&e);Vec::new()}
+    }
+}
+
+/// Why the device list could not be made, in `%LOCALAPPDATA%\WinRust\portable.log` (the last failure only): a phone that does not
+/// show up in the sidebar has no other way to say why.
+fn log_failure(why:&str){
+    if let Some(dir)=std::env::var_os("LOCALAPPDATA"){
+        let dir=PathBuf::from(dir).join("WinRust");
+        let _=std::fs::create_dir_all(&dir);
+        let _=std::fs::write(dir.join("portable.log"),format!("{why}\n"));
+    }
 }
 
 /// A USB drive also shows up as a portable device, named by its drive ("F:\"); it is listed as the drive it is.
@@ -1476,14 +1489,19 @@ impl Flag{
     }
 }
 impl Drop for Flag{fn drop(&mut self){self.0.store(false,Ordering::Release);}}
-struct ComApartment;
+/// COM for this thread. A thread that has COM already in the other mode (the window's thread is a single-threaded apartment) keeps it:
+/// the portable device objects are free-threaded and work from either, and it is then not this guard's to shut down.
+struct ComApartment{owned:bool}
 impl ComApartment{
     fn new()->WpdResult<Self>{
-        api(unsafe{CoInitializeEx(None,COINIT_MULTITHREADED)}.ok(),"Initialize portable device worker")?;
-        Ok(Self)
+        let hr=unsafe{CoInitializeEx(None,COINIT_MULTITHREADED)};
+        if hr.is_ok(){return Ok(Self{owned:true})}
+        if hr==RPC_E_CHANGED_MODE{return Ok(Self{owned:false})}
+        api(hr.ok(),"Initialize portable device worker")?;
+        Ok(Self{owned:false})
     }
 }
-impl Drop for ComApartment{fn drop(&mut self){unsafe{CoUninitialize();}}}
+impl Drop for ComApartment{fn drop(&mut self){if self.owned{unsafe{CoUninitialize();}}}}
 
 const DONE:u32=0x8000+93;
 fn worker(hwnd:isize,owner:isize,commands:Receiver<Request>,results:Sender<Response>,_guard:Flag){
