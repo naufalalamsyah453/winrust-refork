@@ -266,3 +266,9 @@ Dugaan penyebab (dari kode, belum terbukti di perangkat user): `Fm::places()` di
 Laporan user (dua tangkapan layar, toast dan dialog): "Reading IMG-….jpg from the device failed: Invalid device stream length" saat salin dan saat buka berkas dari HP. Penyebab (dari kode): `ResourceReader::read` di `portable_devices.rs` menganggap `got==0` dengan HRESULT sukses sebagai error, padahal `IStream::Read` mengembalikan 0 byte di akhir berkas. Pembacaan akhir (`io::copy` di `fetch_entry`, `check_eof` di `copy_exact`) selalu kena. Kini hanya `got>len` yang ditolak; 0 byte = akhir berkas. Pemeriksaan ukuran akhir (`n!=stamp.size`, `copy_exact`/`verify_exact`) tetap menolak salinan tidak lengkap.
 
 BELUM dicoba di desktop/perangkat asli. Yang perlu dilihat: buka foto dari HP, salin ke disk, seret keluar, ukuran hasil sama dengan di HP.
+
+## Perbaikan: judul dialog dengan nama berkas panjang keluar kotak (27 Desember 2026)
+
+Laporan user (tangkapan layar "Delete “Facebook-v589...apk” permanently?"): judul keluar dari kotak dialog. Penyebab: `ui/src/widgets/overlay.rs` menggambar judul dengan `c.text` satu baris. Kini `c.text_wrapped` (tinggi baris 22, maksimum 3 baris, lalu elipsis); tinggi kotak dihitung dari `c.lines(&d.title, ...)`. Berlaku untuk semua `Dialog`.
+
+BELUM dilihat di desktop. Periksa: judul satu baris tetap rapi (tidak terpotong bagian bawah hurufnya), nama panjang membungkus di tanda hubung/titik atau di tengah kata.

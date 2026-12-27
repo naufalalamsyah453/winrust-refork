@@ -57,6 +57,7 @@
 | v0.8.47 | Several files can be picked again: the picker waits for the dialog's file view before deciding. After a choice the original dialog stays out of sight until it closes (it only returns when it asks something, such as replacing a file). |
 | v0.8.48 | Settings → About has a row that opens Windows Security's own exclusions page, so you can add one yourself. WinRust never adds, reads or changes an exclusion itself. |
 | v0.8.49 | Fixed that row: the click did nothing (its link scheme was not allow-listed). Reworded it around WinRust specifically, and it now names the exact folder to add. |
+| v0.8.66 | Fix: the title of a dialog ("Delete … permanently?") with a long file name ran out of the box; it now wraps to up to three lines. |
 | v0.8.65 | Fix: opening or copying a file from a phone failed with "Invalid device stream length" (the end of the file was read as an error). |
 | v0.8.64 | Fix: a phone did not show up in the sidebar (the window refreshed the list from a thread whose COM mode the device code refused). A failure to list devices is written to `portable.log`. |
 | v0.8.63 | A phone or camera is a place like a drive: its folders open in the file manager window (read only: open, copy, drag out). A USB drive is no longer listed twice. |
@@ -74,6 +75,10 @@
 | v0.8.55 | Start menu animation option (Zoom / Slide up from the bottom and back down). Minimize / restore animation now draws the window itself (`PrintWindow`), so windows lying on top of it no longer get frozen into the shrinking picture. |
 | v0.8.54 | The version the bar's panel and Settings show is now the newer of the updater's `version.txt` and the build itself: installing a release by hand no longer leaves the old number on screen. |
 | Next | Desktop checks of the COM file picker (events, customization), P3 and wider picker compatibility. Third-party notifications remain deferred. |
+
+### Changes in v0.8.66
+
+- **Long names in dialog titles.** A title such as `Delete "<long file name>" permanently?` was drawn on one line and ran past the edges of the box. The title now wraps (at most three lines, then an ellipsis) and the box grows to fit.
 
 ### Changes in v0.8.65
 
