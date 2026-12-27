@@ -533,6 +533,27 @@ impl Os for Demo {
             Opt::Date => DATE_PATS.iter().map(|p| fmt_date(p, 2026, 11, 27)).collect(),
             Opt::Week => ["Monday", "Sunday", "Saturday"].map(String::from).to_vec(),
             Opt::Zone => ["(UTC+03:00) Istanbul", "(UTC+03:00) Moscow, St. Petersburg", "(UTC+05:00) Almaty", "(UTC+00:00) London", "(UTC\u{2212}05:00) New York"].map(String::from).to_vec(),
+            Opt::CursorScheme => crate::cursors::PACKS
+                .iter()
+                .map(|p| p.name.to_string())
+                .chain(
+                    [
+                        "Windows Default",
+                        "Windows Aero",
+                        "Windows Aero L",
+                        "Windows Aero XL)",
+                        "Windows Black",
+                        "Windows Black (extra large)",
+                        "Windows Black (large)",
+                        "Windows Inverted",
+                        "Windows Inverted (extra large)",
+                        "Windows Inverted (large)",
+                        "Windows Standard (extra large)",
+                        "Windows Standard (large)",
+                    ]
+                    .map(String::from),
+                )
+                .collect(),
         };
         (list, Some(self.with(|s| s.opts.get(&format!("{o:?}")).copied().unwrap_or(0))))
     }
@@ -551,8 +572,12 @@ impl Os for Demo {
     }
     fn gauge_set(&self, g: Gauge, v: f32) {
         self.note(format!("gauge_set {g:?} {v:.2}"));
-        // the delay has four steps, as the real one
-        let v = if g == Gauge::KeyDelay { (v * 3.0).round() / 3.0 } else { v };
+        // the delay has four steps, as the real one; the cursor size snaps to Windows' fifteen pixel steps
+        let v = match g {
+            Gauge::KeyDelay => (v * 3.0).round() / 3.0,
+            Gauge::CursorSize => (v.clamp(0.0, 1.0) * 14.0).round() / 14.0,
+            _ => v,
+        };
         self.with(|s| s.gauges[g as usize] = v);
     }
     fn flag(&self, f: &Flag) -> Option<bool> {

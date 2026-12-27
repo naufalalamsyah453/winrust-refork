@@ -7,7 +7,8 @@
 // switch hides one for this user), Notifications (the master switch, Do not disturb, how long a
 // pop-up stays, a sound, how each app notifies), Windows Update (check, install), Personalization, Privacy & security (who uses the camera,
 // microphone and location, what Windows Security says, a quick scan, what each app may use), Keyboard & mouse (layouts, the key that switches
-// them, key repeat, pointer speed and precision, the main button, the wheel), Date & time (12/24 hours, date format, first day of the week,
+// them, key repeat, pointer speed and precision, cursor scheme (Bibata Modern Ice from the bundled package or Windows built-in schemes),
+// cursor size, the main button, the wheel), Date & time (12/24 hours, date format, first day of the week,
 // time zone, the time service), About. Not here, because Windows has no way to set them from a program: the design's Default apps page
 // (Windows protects the choice of each file type), its Shortcuts page (WinRust's hotkeys are fixed in the bar), the automatic Do-not-disturb
 // rules, adding and removing keyboard layouts, the touchpad, the clock's seconds and date on the bar, the screen-recording switches.
@@ -45,6 +46,7 @@ mod look;
 mod menu;
 mod menupage;
 mod more;
+mod cursors;
 mod net;
 mod os;
 mod page_rows;

@@ -22,6 +22,7 @@ use windows_sys::Win32::{
 };
 
 use crate::{
+    cursors,
     more::{AboutInfo, Assoc, CApp, Cap, Consent, DefApp, DefKind, RawDesk, group_desktop, DATE_PATS, Flag, Gauge, Layout, NOC, NotifyApp, Opt, Security, When, Who, app_name, fmt_date},
     os::{Note, Ping},
     sys::{self, wide},
@@ -233,6 +234,7 @@ pub fn opt_list(o: Opt) -> (Vec<String>, Option<usize>) {
             let at = cur.and_then(|c| z.iter().position(|(k, _)| *k == c));
             (z.into_iter().map(|(_, d)| d).collect(), at)
         }
+        Opt::CursorScheme => cursors::list(),
     }
 }
 
@@ -282,6 +284,7 @@ pub fn opt_set(o: Opt, i: usize) -> bool {
             let exe = std::path::PathBuf::from(std::env::var_os("SystemRoot").unwrap_or_default()).join(r"System32\tzutil.exe");
             Command::new(exe).args(["/s", &key]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).creation_flags(NO_WINDOW).status().is_ok_and(|s| s.success())
         }
+        Opt::CursorScheme => cursors::set(i),
     }
 }
 
@@ -293,6 +296,7 @@ pub fn gauge(g: Gauge) -> Option<f32> {
         Gauge::KeyDelay => spi_u32(SPI_GETKEYBOARDDELAY).map(|v| v.min(3) as f32 / 3.0),
         Gauge::KeyRate => spi_u32(SPI_GETKEYBOARDSPEED).map(|v| v.min(31) as f32 / 31.0),
         Gauge::Pointer => spi_u32(SPI_GETMOUSESPEED).map(|v| (v.clamp(1, 20) - 1) as f32 / 19.0),
+        Gauge::CursorSize => cursors::size_vol(),
     }
 }
 
@@ -302,6 +306,7 @@ pub fn gauge_set(g: Gauge, v: f32) {
         Gauge::KeyDelay => drop(spi_set(SPI_SETKEYBOARDDELAY, (v * 3.0).round() as u32, 0)),
         Gauge::KeyRate => drop(spi_set(SPI_SETKEYBOARDSPEED, (v * 31.0).round() as u32, 0)),
         Gauge::Pointer => drop(spi_set(SPI_SETMOUSESPEED, 0, (1.0 + v * 19.0).round() as usize)),
+        Gauge::CursorSize => cursors::set_size(v),
     }
 }
 

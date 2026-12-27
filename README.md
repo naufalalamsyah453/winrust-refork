@@ -57,6 +57,7 @@
 | v0.8.47 | Several files can be picked again: the picker waits for the dialog's file view before deciding. After a choice the original dialog stays out of sight until it closes (it only returns when it asks something, such as replacing a file). |
 | v0.8.48 | Settings → About has a row that opens Windows Security's own exclusions page, so you can add one yourself. WinRust never adds, reads or changes an exclusion itself. |
 | v0.8.49 | Fixed that row: the click did nothing (its link scheme was not allow-listed). Reworded it around WinRust specifically, and it now names the exact folder to add. |
+| v0.8.67 | Settings → Keyboard & mouse: cursor scheme drop-down (bundled Bibata Modern Ice Regular, Large and Extra Large, plus Windows Default and every built-in Windows scheme) and a cursor size slider (32–256 px in 16-pixel steps). |
 | v0.8.66 | Fix: the title of a dialog ("Delete … permanently?") with a long file name ran out of the box; it now wraps to up to three lines. Fix (probable cause): Firefox showed "Save as" twice, the bar now waits longer for a confirmed dialog to close. Fix (probable cause): the window that opened a file dialog could end up behind others and inactive. |
 | v0.8.65 | Fix: opening or copying a file from a phone failed with "Invalid device stream length" (the end of the file was read as an error). |
 | v0.8.64 | Fix: a phone did not show up in the sidebar (the window refreshed the list from a thread whose COM mode the device code refused). A failure to list devices is written to `portable.log`. |
@@ -75,6 +76,11 @@
 | v0.8.55 | Start menu animation option (Zoom / Slide up from the bottom and back down). Minimize / restore animation now draws the window itself (`PrintWindow`), so windows lying on top of it no longer get frozen into the shrinking picture. |
 | v0.8.54 | The version the bar's panel and Settings show is now the newer of the updater's `version.txt` and the build itself: installing a release by hand no longer leaves the old number on screen. |
 | Next | Desktop checks of the COM file picker (events, customization), P3 and wider picker compatibility. Third-party notifications remain deferred. |
+
+### Changes in v0.8.67
+
+- **Cursor scheme.** Settings → Keyboard & mouse has a "Cursor scheme" drop-down with the three bundled Bibata Modern Ice packages (Regular, Large, Extra Large) first, then Windows Default and every built-in Windows scheme (from `HKCU`/`HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Control Panel\Cursors\Schemes`). Picking a Bibata variant writes its cursor files under `%LOCALAPPDATA%\WinRust\Cursors\Bibata-Modern-Ice\v2.0.6\<variant>` and points `HKCU\Control Panel\Cursors` at them; a scheme of your own that matches none of the listed ones still appears in the list. The applied scheme is reloaded immediately.
+- **Cursor size.** A "Cursor size" slider sets `HKCU\Control Panel\Cursors\CursorBaseSize` in Windows 11's fifteen steps, 32 to 256 pixels (16 pixels per step, shown as e.g. "144 px"), and applies it at once.
 
 ### Changes in v0.8.66
 

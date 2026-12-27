@@ -107,6 +107,8 @@ pub enum Opt {
     Week,
     /// The time zone.
     Zone,
+    /// The Windows pointer scheme (the bundled Bibata Modern Ice ones and the built-in schemes).
+    CursorScheme,
 }
 
 impl Opt {
@@ -123,6 +125,8 @@ pub enum Gauge {
     KeyDelay,
     KeyRate,
     Pointer,
+    /// The base size of the pointer in pixels: Windows 11's fifteen steps, 32..=256 px.
+    CursorSize,
 }
 
 /// One app of the Notifications list. `mode`: 0 banner, 1 only in the notification centre, 2 off.
@@ -365,6 +369,7 @@ fn gauge_sub(g: Gauge, v: f32) -> String {
         Gauge::KeyDelay => if v < 0.5 { t!("Короткая", "Short") } else if v < 0.8 { t!("Средняя", "Medium") } else { t!("Длинная", "Long") }.into(),
         Gauge::KeyRate => if v > 0.66 { t!("Быстро", "Fast") } else if v > 0.33 { t!("Средне", "Medium") } else { t!("Медленно", "Slow") }.into(),
         Gauge::Pointer => String::new(),
+        Gauge::CursorSize => format!("{} px", crate::cursors::size_px(v)),
     }
 }
 
@@ -386,6 +391,7 @@ pub fn opt_label(o: Opt) -> &'static str {
         Opt::Date => t!("Дата", "Date", ja: "日付", pt: "Data", zh: "日期"),
         Opt::Week => t!("Первый день недели", "First day of the week", ja: "週の最初の曜日", pt: "Primeiro dia da semana", zh: "每周的第一天"),
         Opt::Zone => t!("Часовой пояс", "Time zone", ja: "タイム ゾーン", pt: "Fuso horário", zh: "时区"),
+        Opt::CursorScheme => t!("Схема указателей", "Cursor scheme", ja: "カーソル スキーム", pt: "Esquema do cursor", zh: "鼠标指针方案"),
     }
 }
 
@@ -466,6 +472,8 @@ pub fn keyboard_rows() -> Vec<Group> {
         Group::new(t!("Мышь", "Mouse", ja: "マウス", pt: "Mouse", zh: "鼠标")).rows(vec![
             gauge(t!("Скорость указателя", "Pointer speed", ja: "ポインターの速度", pt: "Velocidade do ponteiro", zh: "指针速度"), Gauge::Pointer),
             Line::new(Row::Flag(t!("Повышенная точность указателя", "Enhance pointer precision", ja: "ポインターの精度を高める", pt: "Aprimorar a precisão do ponteiro", zh: "提高指针精确度").into(), Flag::MouseAccel)).subtitle(t!("Указатель уходит дальше, если двигать мышь быстро", "Moves further when you move the mouse fast")),
+            Line::new(Row::Cycle(opt_label(Opt::CursorScheme).into(), String::new, Op::Opt(Opt::CursorScheme))).subtitle(t!("Bibata Modern Ice или встроенная схема Windows", "Bibata Modern Ice or a Windows built-in scheme")),
+            gauge(t!("Размер указателя", "Cursor size", ja: "カーソル サイズ", pt: "Tamanho do cursor", zh: "指针大小"), Gauge::CursorSize),
             Line::new(Row::Cycle(opt_label(Opt::Hand).into(), String::new, Op::Opt(Opt::Hand))),
             Line::new(Row::Cycle(opt_label(Opt::Wheel).into(), String::new, Op::Opt(Opt::Wheel))),
         ]),

@@ -100,6 +100,36 @@ fn the_gauges_snap_to_their_steps_and_say_it_in_words() {
 }
 
 #[test]
+fn the_cursor_scheme_list_and_size_gauge_reach_the_pointer_settings() {
+    let (mut s, d) = win("keyboard");
+    let (opts, cur) = choices(Op::Opt(Opt::CursorScheme)).expect("cursor schemes");
+    assert_eq!(&opts[..3], &["Bibata Modern Ice", "Bibata Modern Ice (Large)", "Bibata Modern Ice (Extra Large)"]);
+    assert!(opts.iter().any(|n| n == "Windows Default"), "{opts:?}");
+    assert!(opts.iter().any(|n| n == "Windows Black"), "{opts:?}");
+    assert_eq!(cur, Some(0), "the bundled regular scheme is first and is the demo's initial choice");
+    let at = id(&s, |l| matches!(&l.row, Row::Cycle(_, _, Op::Opt(Opt::CursorScheme))), P_CTL);
+    let cx = click(&mut s, at);
+    let (tag, items) = menu(&cx).expect("a list");
+    assert_eq!(tag, TAG_PICK);
+    assert_eq!(items.iter().map(|m| m.text.clone()).collect::<Vec<_>>(), opts);
+    let mut cx = Cx::default();
+    s.command(TAG_PICK, 4, &mut cx);
+    assert_eq!(d.log().last().map(String::as_str), Some("opt_set CursorScheme 4"));
+    assert_eq!(choices(Op::Opt(Opt::CursorScheme)).unwrap().1, Some(4));
+
+    let flat = s.flat_of(|l| matches!(&l.row, Row::Gauge(_, Gauge::CursorSize))).unwrap();
+    assert_eq!(s.line(flat).unwrap().sub, "32 px", "the demo starts at Windows' 32 px");
+    s.tracks.push((flat, 100.0, 400.0));
+    let at = row_id(flat, P_CTL);
+    let mut cx = Cx::default();
+    s.down(at, Button::Left, 250.0, 0.0, &mut cx);
+    assert_eq!(d.log().last().map(String::as_str), Some("gauge_set CursorSize 0.50"));
+    assert_eq!(s.line(flat).unwrap().sub, "144 px");
+    assert_eq!(s.line(flat).unwrap().vol, Some(0.5));
+    s.release(at, &mut cx);
+}
+
+#[test]
 fn pointer_precision_and_the_clock_service_are_flags_and_a_refusal_is_told() {
     let (mut s, d) = win("keyboard");
     press(&mut s, |l| matches!(&l.row, Row::Flag(_, Flag::MouseAccel)), P_CTL);
