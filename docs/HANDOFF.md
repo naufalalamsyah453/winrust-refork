@@ -266,3 +266,25 @@ Dugaan penyebab (dari kode, belum terbukti di perangkat user): `Fm::places()` di
 Laporan user (dua tangkapan layar, toast dan dialog): "Reading IMG-….jpg from the device failed: Invalid device stream length" saat salin dan saat buka berkas dari HP. Penyebab (dari kode): `ResourceReader::read` di `portable_devices.rs` menganggap `got==0` dengan HRESULT sukses sebagai error, padahal `IStream::Read` mengembalikan 0 byte di akhir berkas. Pembacaan akhir (`io::copy` di `fetch_entry`, `check_eof` di `copy_exact`) selalu kena. Kini hanya `got>len` yang ditolak; 0 byte = akhir berkas. Pemeriksaan ukuran akhir (`n!=stamp.size`, `copy_exact`/`verify_exact`) tetap menolak salinan tidak lengkap.
 
 BELUM dicoba di desktop/perangkat asli. Yang perlu dilihat: buka foto dari HP, salin ke disk, seret keluar, ukuran hasil sama dengan di HP.
+
+## Perbaikan: judul dialog dengan nama berkas panjang keluar kotak (27 Desember 2026)
+
+Laporan user (tangkapan layar "Delete “Facebook-v589...apk” permanently?"): judul keluar dari kotak dialog. Penyebab: `ui/src/widgets/overlay.rs` menggambar judul dengan `c.text` satu baris. Kini `c.text_wrapped` (tinggi baris 22, maksimum 3 baris, lalu elipsis); tinggi kotak dihitung dari `c.lines(&d.title, ...)`. Berlaku untuk semua `Dialog`.
+
+BELUM dilihat di desktop. Periksa: judul satu baris tetap rapi (tidak terpotong bagian bawah hurufnya), nama panjang membungkus di tanda hubung/titik atau di tengah kata.
+
+## Dugaan perbaikan: Firefox memunculkan dialog Save As dua kali (27 Desember 2026)
+
+Laporan user: "firefox mengeluarkan 2 kali dialog save as" (tanpa tangkapan layar). Belum ada bukti penyebab; dugaan dari `plugins/topbar/src/file_assist.rs::assist`: setelah picker WinRust menjawab, dialog asli dikonfirmasi (`IDOK`) lalu ditunggu `wait_closed(600)`; bila aplikasi lambat menutupnya, `bring_back` menampilkan dialog asli lagi, yang tampak seperti dialog kedua. Kini `closed_or_asking(dialog,5000)`: menunggu sampai 5 detik, berhenti lebih awal bila dialog dinonaktifkan (`WS_DISABLED`, artinya aplikasi membuka pertanyaan sendiri seperti konfirmasi timpa berkas).
+
+BELUM dicoba di Firefox asli. Bila masih dua kali, perlu tahu: dialog kedua itu picker WinRust atau dialog Windows asli, dan apakah "Pilih file picker WinRust" (server COM `file_dialog_server`) dan bantuan dialog (`AssistFileDialogs`) aktif bersamaan di Settings.
+
+## Dugaan perbaikan: jendela pemicu file selector pindah ke belakang (27 Desember 2026)
+
+Laporan user: file selector kadang tidak berfungsi dan jendela yang memicunya jadi ke belakang jendela lain (tidak aktif). Dugaan dari `file_assist.rs`: `settle`/`dismiss` hanya mengembalikan fokus ke `GetWindow(dialog,GW_OWNER)`; dialog browser tidak punya owner, jadi tidak ada yang diaktifkan dan Windows memilih jendela berikutnya. Kini `window_to_refocus(dialog,pid)`: owner, atau jendela tingkat atas terlihat milik proses yang sama tepat di bawah dialog dalam urutan z.
+
+BELUM dicoba. "Kadang tidak berfungsi" belum punya penyebab: perlu tahu aplikasi mana, apakah picker WinRust muncul, dan apakah dialog asli tetap tampil. Perhatikan bahwa dialog hanya diambil alih bila judulnya ada di daftar `mode()` (mis. "Save As", "Open"); judul lain (bahasa lain, "Choose File to Upload" varian) tidak ditangani.
+
+## Tindak lanjut laporan Firefox dan fokus (27 Desember 2026)
+
+User: dialog Save As Firefox muncul lagi setelah klik Save di dialog pertama (picker WinRust); jendela yang memicu pindah ke belakang juga terjadi di aplikasi lain, tidak hanya Firefox. Cocok dengan dugaan tunggu 0,6 detik (`wait_closed`) lalu `bring_back` di versi 0.8.65; perbaikan 5 detik (`closed_or_asking`) belum dirilis saat laporan. Catatan: Firefox menjalankan file picker di proses utilitas dan jatuh balik ke dialog lokal bila gagal (bukan crash), jadi bila dialog kedua masih muncul setelah 0.8.66, itu bisa berarti dialog pertama dilaporkan gagal ke Firefox. `file_assist.rs::log` menulis hasil terakhir (`closed after N ms` / `disabled` / `still open after the wait`) ke `%LOCALAPPDATA%\WinRust\file-assist.log`: minta isinya bila masih terjadi. `settle` kini menunggu owner yang dinonaktifkan aplikasi aktif lagi sebelum `force_foreground` (owner nonaktif tidak bisa diaktifkan), tambahan di luar `window_to_refocus`.

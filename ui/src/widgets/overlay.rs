@@ -677,7 +677,10 @@ impl Overlays {
         let (title_f, label_f) = (Font::new(16.0, 600).tracking(-0.01), Font::new(13.0, 500));
         let inner = d.width - 44.0;
         let lines = c.lines(&d.text, BODY, inner) as f32;
-        let mut h = 22.0 + 20.0 + 10.0 + lines * 19.5 + 10.0 + 10.0 + 34.0 + 22.0;
+        // a long title (a long file name) wraps, at most three lines, instead of running out of the box
+        let tl = c.lines(&d.title, title_f, inner).min(3) as f32;
+        let th = tl * 22.0;
+        let mut h = 22.0 + th + 10.0 + lines * 19.5 + 10.0 + 10.0 + 34.0 + 22.0;
         if d.icon.is_some() {
             h += 40.0 + 4.0 + 10.0;
         }
@@ -698,8 +701,8 @@ impl Overlays {
                     c.icon(ic, (disc.cx(), disc.cy()), 20.0, 2.0, tint, 0.0);
                     y += 40.0 + 4.0 + 10.0;
                 }
-                c.text(&title, Rect::new(r.x + 22.0, y, inner, 20.0), title_f, look::T1, Align::Start);
-                y += 20.0 + 10.0;
+                c.text_wrapped(&title, Rect::new(r.x + 22.0, y, inner, th), title_f, look::T1, 22.0, 3);
+                y += th + 10.0;
                 c.text_wrapped(&text, Rect::new(r.x + 22.0, y, inner, lines * 19.5), BODY, look::T2, 19.5, 0);
                 y += lines * 19.5 + 10.0 + 10.0;
                 let mut x = r.x + r.w - 22.0;

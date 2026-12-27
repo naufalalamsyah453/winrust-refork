@@ -333,7 +333,7 @@ pub fn assist(){
     let over=home;
     let multiple=t.mode==Mode::Open && allows_multiple(dialog);
     // the window the dialog belongs to: the one that was active before the dialog, and the one to be active again after it
-    let owner=unsafe{GetWindow(dialog,GW_OWNER)};
+    let owner=unsafe{window_to_refocus(dialog,t.pid)};
     let choice=browse::assist(browse::Assist{mode:t.mode,app,suggested,filter,over,multiple,start:None});
     let paths=match choice{
         Choice::Open(paths) if t.mode==Mode::Open && accepts_count(multiple,paths.len())=>paths,
@@ -361,7 +361,7 @@ pub fn assist(){
         }else{
             // the choice is made: confirm the dialog (Open, Save or Select folder) so the application receives it
             PostMessageW(dialog,WM_COMMAND,IDOK as usize,0);
-            if wait_closed(dialog,600){settle(dialog,owner)}
+            if closed_or_asking(dialog,5000){settle(dialog,owner)}
             else{bring_back(dialog,home)} // it asks something (or refused): the person must see it
         }
     }
@@ -372,13 +372,49 @@ fn needs_original(mode:Mode,paths:&[PathBuf])->bool{
     mode==Mode::Save && paths.iter().any(|p|p.exists())
 }
 
-/// Whether the dialog is gone within `ms` milliseconds.
-unsafe fn wait_closed(dialog:HWND,ms:u64)->bool{
-    for _ in 0..ms.div_ceil(25){
-        if unsafe{IsWindow(dialog)}==0{return true}
-        std::thread::sleep(std::time::Duration::from_millis(25));
+/// The window to make active again when the dialog is gone: its owner, and for a dialog that has none (a browser's) the next visible
+/// top-level window of the same program below it in the stacking order, which is the window that opened it. Without this the system
+/// picks the next window of whatever program, and the application's window ends up behind others and inactive.
+unsafe fn window_to_refocus(dialog:HWND,pid:u32)->HWND{
+    unsafe{
+        let owner=GetWindow(dialog,GW_OWNER);
+        if !owner.is_null(){return owner}
+        let mut w=GetWindow(dialog,GW_HWNDNEXT);
+        for _ in 0..512{
+            if w.is_null(){break}
+            let mut p=0;
+            GetWindowThreadProcessId(w,&mut p);
+            if p==pid && IsWindowVisible(w)!=0 && IsIconic(w)==0 && GetWindow(w,GW_OWNER).is_null()
+                && GetWindowLongPtrW(w,GWL_EXSTYLE)&(WS_EX_TOOLWINDOW as isize)==0{return w}
+            w=GetWindow(w,GW_HWNDNEXT);
+        }
+        std::ptr::null_mut()
     }
-    (unsafe{IsWindow(dialog)})==0
+}
+
+/// Waits for the confirmed dialog to go away: true when it is gone, false as soon as it is disabled (it opened a question of its own, which
+/// the person must answer) or when `ms` milliseconds passed. A slow application (a browser saving a download) can take longer than a
+/// second to close it; showing the original dialog again then looked like a second "Save as".
+unsafe fn closed_or_asking(dialog:HWND,ms:u64)->bool{
+    let start=std::time::Instant::now();
+    let (done,why)='wait:{
+        for _ in 0..ms.div_ceil(25){
+            if unsafe{IsWindow(dialog)}==0{break 'wait (true,"closed")}
+            if unsafe{GetWindowLongPtrW(dialog,GWL_STYLE)}&(WS_DISABLED as isize)!=0{break 'wait (false,"disabled: it asks something")}
+            std::thread::sleep(std::time::Duration::from_millis(25));
+        }
+        if unsafe{IsWindow(dialog)}==0{(true,"closed")}else{(false,"still open after the wait")}
+    };
+    log(&format!("confirmed dialog: {why} after {} ms",start.elapsed().as_millis()));
+    done
+}
+
+/// The last thing the helper did, in `%LOCALAPPDATA%\WinRust\file-assist.log` (one short file, overwritten), for a dialog that does not behave.
+fn log(line:&str){
+    let Some(dir)=std::env::var_os("LOCALAPPDATA") else{return};
+    let dir=PathBuf::from(dir).join("WinRust");
+    let _=std::fs::create_dir_all(&dir);
+    let _=std::fs::write(dir.join("file-assist.log"),format!("{line}\n"));
 }
 
 /// Makes `window` the foreground window. A process that has no window in front may not; a harmless key event (F24) first gives it the right.
@@ -398,6 +434,11 @@ unsafe fn settle(dialog:HWND,owner:HWND){
         std::thread::sleep(std::time::Duration::from_millis(25));
     }
     if unsafe{IsWindow(dialog)}==0 && !owner.is_null() && unsafe{IsWindow(owner)}!=0 && unsafe{IsWindowVisible(owner)}!=0{
+        // an owner that was disabled while the dialog was open cannot be activated until the application enables it again
+        for _ in 0..40{
+            if unsafe{IsWindow(owner)}==0 || unsafe{GetWindowLongPtrW(owner,GWL_STYLE)}&(WS_DISABLED as isize)==0{break}
+            std::thread::sleep(std::time::Duration::from_millis(25));
+        }
         unsafe{force_foreground(owner)};
     }
 }
