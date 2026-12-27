@@ -412,7 +412,12 @@ mod tests {
 
     #[test]
     fn scheme_strings_keep_seventeen_slots_and_drop_duplicate_names() {
-        let slots = scheme_slots(r"%SystemRoot%\cursors\aero_busy.ani,,,,@main.cpl,-1020");
+        // seventeen cursor slots, then the `.cpl` resource Windows keeps after them (as in the real Schemes values)
+        let slots = scheme_slots(concat!(
+            r"%SystemRoot%\cursors\aero_busy.ani",
+            ",,,,,,,,,,,,,,,,",
+            ",@main.cpl,-1020"
+        ));
         assert_eq!(slots.len(), 17);
         assert_eq!(slots[0], r"%SystemRoot%\cursors\aero_busy.ani");
         assert!(slots[4..].iter().all(String::is_empty));
@@ -420,7 +425,11 @@ mod tests {
         let mut schemes = vec![("Windows Default".to_string(), DEFAULT_SCHEME.to_string())];
         add_scheme(&mut schemes, "windows default", "%SystemRoot%\\cursors\\aero_working.ani,,,@main.cpl,-1020");
         add_scheme(&mut schemes, "Windows Aero", DEFAULT_SCHEME);
-        add_scheme(&mut schemes, "Windows Black", r"%SystemRoot%\cursors\arrow_r.cur,,,,@main.cpl,-1011");
+        add_scheme(
+            &mut schemes,
+            "Windows Black",
+            concat!(r"%SystemRoot%\cursors\arrow_r.cur", ",,,,,,,,,,,,,,,,", ",@main.cpl,-1011"),
+        );
         assert_eq!(schemes.len(), 3);
         assert_eq!(schemes[1].0, "Windows Aero");
         assert_eq!(schemes[2].0, "Windows Black");
