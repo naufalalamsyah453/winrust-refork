@@ -278,3 +278,9 @@ BELUM dilihat di desktop. Periksa: judul satu baris tetap rapi (tidak terpotong 
 Laporan user: "firefox mengeluarkan 2 kali dialog save as" (tanpa tangkapan layar). Belum ada bukti penyebab; dugaan dari `plugins/topbar/src/file_assist.rs::assist`: setelah picker WinRust menjawab, dialog asli dikonfirmasi (`IDOK`) lalu ditunggu `wait_closed(600)`; bila aplikasi lambat menutupnya, `bring_back` menampilkan dialog asli lagi, yang tampak seperti dialog kedua. Kini `closed_or_asking(dialog,5000)`: menunggu sampai 5 detik, berhenti lebih awal bila dialog dinonaktifkan (`WS_DISABLED`, artinya aplikasi membuka pertanyaan sendiri seperti konfirmasi timpa berkas).
 
 BELUM dicoba di Firefox asli. Bila masih dua kali, perlu tahu: dialog kedua itu picker WinRust atau dialog Windows asli, dan apakah "Pilih file picker WinRust" (server COM `file_dialog_server`) dan bantuan dialog (`AssistFileDialogs`) aktif bersamaan di Settings.
+
+## Dugaan perbaikan: jendela pemicu file selector pindah ke belakang (27 Desember 2026)
+
+Laporan user: file selector kadang tidak berfungsi dan jendela yang memicunya jadi ke belakang jendela lain (tidak aktif). Dugaan dari `file_assist.rs`: `settle`/`dismiss` hanya mengembalikan fokus ke `GetWindow(dialog,GW_OWNER)`; dialog browser tidak punya owner, jadi tidak ada yang diaktifkan dan Windows memilih jendela berikutnya. Kini `window_to_refocus(dialog,pid)`: owner, atau jendela tingkat atas terlihat milik proses yang sama tepat di bawah dialog dalam urutan z.
+
+BELUM dicoba. "Kadang tidak berfungsi" belum punya penyebab: perlu tahu aplikasi mana, apakah picker WinRust muncul, dan apakah dialog asli tetap tampil. Perhatikan bahwa dialog hanya diambil alih bila judulnya ada di daftar `mode()` (mis. "Save As", "Open"); judul lain (bahasa lain, "Choose File to Upload" varian) tidak ditangani.

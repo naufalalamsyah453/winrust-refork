@@ -333,7 +333,7 @@ pub fn assist(){
     let over=home;
     let multiple=t.mode==Mode::Open && allows_multiple(dialog);
     // the window the dialog belongs to: the one that was active before the dialog, and the one to be active again after it
-    let owner=unsafe{GetWindow(dialog,GW_OWNER)};
+    let owner=unsafe{window_to_refocus(dialog,t.pid)};
     let choice=browse::assist(browse::Assist{mode:t.mode,app,suggested,filter,over,multiple,start:None});
     let paths=match choice{
         Choice::Open(paths) if t.mode==Mode::Open && accepts_count(multiple,paths.len())=>paths,
@@ -370,6 +370,26 @@ pub fn assist(){
 /// Saving over a file makes the application ask in the original dialog, so that one must be on screen.
 fn needs_original(mode:Mode,paths:&[PathBuf])->bool{
     mode==Mode::Save && paths.iter().any(|p|p.exists())
+}
+
+/// The window to make active again when the dialog is gone: its owner, and for a dialog that has none (a browser's) the next visible
+/// top-level window of the same program below it in the stacking order, which is the window that opened it. Without this the system
+/// picks the next window of whatever program, and the application's window ends up behind others and inactive.
+unsafe fn window_to_refocus(dialog:HWND,pid:u32)->HWND{
+    unsafe{
+        let owner=GetWindow(dialog,GW_OWNER);
+        if !owner.is_null(){return owner}
+        let mut w=GetWindow(dialog,GW_HWNDNEXT);
+        for _ in 0..512{
+            if w.is_null(){break}
+            let mut p=0;
+            GetWindowThreadProcessId(w,&mut p);
+            if p==pid && IsWindowVisible(w)!=0 && IsIconic(w)==0 && GetWindow(w,GW_OWNER).is_null()
+                && GetWindowLongPtrW(w,GWL_EXSTYLE)&(WS_EX_TOOLWINDOW as isize)==0{return w}
+            w=GetWindow(w,GW_HWNDNEXT);
+        }
+        std::ptr::null_mut()
+    }
 }
 
 /// Waits for the confirmed dialog to go away: true when it is gone, false as soon as it is disabled (it opened a question of its own, which
