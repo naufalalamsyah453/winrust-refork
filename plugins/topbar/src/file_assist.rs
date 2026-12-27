@@ -396,12 +396,25 @@ unsafe fn window_to_refocus(dialog:HWND,pid:u32)->HWND{
 /// the person must answer) or when `ms` milliseconds passed. A slow application (a browser saving a download) can take longer than a
 /// second to close it; showing the original dialog again then looked like a second "Save as".
 unsafe fn closed_or_asking(dialog:HWND,ms:u64)->bool{
-    for _ in 0..ms.div_ceil(25){
-        if unsafe{IsWindow(dialog)}==0{return true}
-        if unsafe{GetWindowLongPtrW(dialog,GWL_STYLE)}&(WS_DISABLED as isize)!=0{return false}
-        std::thread::sleep(std::time::Duration::from_millis(25));
-    }
-    (unsafe{IsWindow(dialog)})==0
+    let start=std::time::Instant::now();
+    let (done,why)='wait:{
+        for _ in 0..ms.div_ceil(25){
+            if unsafe{IsWindow(dialog)}==0{break 'wait (true,"closed")}
+            if unsafe{GetWindowLongPtrW(dialog,GWL_STYLE)}&(WS_DISABLED as isize)!=0{break 'wait (false,"disabled: it asks something")}
+            std::thread::sleep(std::time::Duration::from_millis(25));
+        }
+        if unsafe{IsWindow(dialog)}==0{(true,"closed")}else{(false,"still open after the wait")}
+    };
+    log(&format!("confirmed dialog: {why} after {} ms",start.elapsed().as_millis()));
+    done
+}
+
+/// The last thing the helper did, in `%LOCALAPPDATA%\WinRust\file-assist.log` (one short file, overwritten), for a dialog that does not behave.
+fn log(line:&str){
+    let Some(dir)=std::env::var_os("LOCALAPPDATA") else{return};
+    let dir=PathBuf::from(dir).join("WinRust");
+    let _=std::fs::create_dir_all(&dir);
+    let _=std::fs::write(dir.join("file-assist.log"),format!("{line}\n"));
 }
 
 /// Makes `window` the foreground window. A process that has no window in front may not; a harmless key event (F24) first gives it the right.
@@ -421,6 +434,11 @@ unsafe fn settle(dialog:HWND,owner:HWND){
         std::thread::sleep(std::time::Duration::from_millis(25));
     }
     if unsafe{IsWindow(dialog)}==0 && !owner.is_null() && unsafe{IsWindow(owner)}!=0 && unsafe{IsWindowVisible(owner)}!=0{
+        // an owner that was disabled while the dialog was open cannot be activated until the application enables it again
+        for _ in 0..40{
+            if unsafe{IsWindow(owner)}==0 || unsafe{GetWindowLongPtrW(owner,GWL_STYLE)}&(WS_DISABLED as isize)==0{break}
+            std::thread::sleep(std::time::Duration::from_millis(25));
+        }
         unsafe{force_foreground(owner)};
     }
 }

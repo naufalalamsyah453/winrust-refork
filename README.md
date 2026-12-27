@@ -81,7 +81,7 @@
 - **Long names in dialog titles.** A title such as `Delete "<long file name>" permanently?` was drawn on one line and ran past the edges of the box. The title now wraps (at most three lines, then an ellipsis) and the box grows to fit.
 
 - **Firefox showed "Save as" twice (probable cause, not confirmed on a desktop).** After the WinRust picker answers, the bar confirms the application's own dialog and waited 0.6 s for it to close; a slow application took longer and the bar then showed the original dialog again. It now waits up to 5 s and shows the original only when the dialog is disabled (it opened a question of its own) or is still there after that.
-- **Window behind others after a file dialog (probable cause, not confirmed on a desktop).** When the dialog had no owner window (a browser's), nothing took the focus back and Windows activated the next window of any program. The bar now finds the window of the same program just below the dialog and makes it active again.
+- **Window behind others after a file dialog (probable cause, not confirmed on a desktop).** When the dialog had no owner window (a browser's), nothing took the focus back and Windows activated the next window of any program. The bar now finds the window of the same program just below the dialog and makes it active again, and waits for an owner the application had disabled to be enabled before it does. What the helper saw last is written to `%LOCALAPPDATA%\WinRust\file-assist.log`.
 
 ### Changes in v0.8.65
 
