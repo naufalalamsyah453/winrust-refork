@@ -549,7 +549,7 @@ fn own_items(paths: &[PathBuf]) -> Vec<ShellItem> {
 // virtual shell items, files or multiple selection.
 fn paste_target(paths: &[PathBuf]) -> Option<&PathBuf> {
     let [p] = paths else { return None };
-    (p.is_absolute() && !crate::recycle::is_bin(p) && p.is_dir() && crate::zipx::split_zip(p).is_none()).then_some(p)
+    (p.is_absolute() && !crate::recycle::is_bin(p) && p.is_dir() && crate::zipx::split_zip(p).is_none() && !crate::wpdpath::is_wpd(p)).then_some(p)
 }
 
 /// Whether Windows returned its menu or timed out, the primary folder menu

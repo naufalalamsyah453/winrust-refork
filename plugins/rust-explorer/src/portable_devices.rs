@@ -313,8 +313,98 @@ fn discover()->WpdResult<Catalog>{
 /// list cannot be made (a thread whose COM mode is another one, no device manager).
 pub(crate) fn names()->Vec<String>{
     let Ok(_apartment)=ComApartment::new()else{return Vec::new()};
-    discover().map(|c|c.entries.into_iter().map(|e|e.name).collect()).unwrap_or_default()
+    discover().map(|c|c.entries.into_iter().map(|e|e.name).filter(|n|!is_drive_root(n)).collect()).unwrap_or_default()
 }
+
+/// A USB drive also shows up as a portable device, named by its drive ("F:\"); it is listed as the drive it is.
+fn is_drive_root(n:&str)->bool{
+    let b=n.as_bytes();
+    b.len()>=2&&b[0].is_ascii_alphabetic()&&b[1]==b':'&&n[2..].chars().all(|c|c=='\\'||c=='/')
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// the file manager's view of a device: folders by name (`wpdpath`), read only
+
+/// One entry of a device folder for the file manager's list.
+pub(crate) struct WpdItem{pub name:String,pub dir:bool,pub size:u64}
+
+/// The most objects of one device folder the file manager lists.
+const BROWSE_MAX:usize=100_000;
+
+/// The device named `parts[0]` opened read-only, and the object `parts[1..]` name (storage, then folders and a file): its id and entry
+/// (`None` for the device itself).
+fn resolve(parts:&[String])->WpdResult<(Device,Vec<u16>,Option<Entry>)>{
+    let Some((name,rest))=parts.split_first()else{return Err("No device named.".into())};
+    let id=discover()?.entries.into_iter().find(|e|&e.name==name).map(|e|e.id).ok_or_else(||format!("The device \"{name}\" is not connected."))?;
+    let dev=Device::open(&id)?;
+    let mut at=root_id();
+    let mut found=None;
+    for part in rest{
+        let cat=dev.children_max(&at,BROWSE_MAX)?;
+        let e=cat.entries.into_iter().find(|e|&e.name==part&&e.kind!=ObjectKind::Other).ok_or_else(||format!("\"{part}\" is not on the device."))?;
+        at=e.id.clone();
+        found=Some(e);
+    }
+    Ok((dev,at,found))
+}
+
+/// What is in the device folder `parts` names (`[device]` lists its storages).
+pub(crate) fn wpd_list(parts:&[String])->Result<Vec<WpdItem>,String>{
+    let _apartment=ComApartment::new()?;
+    let (dev,at,found)=resolve(parts)?;
+    if found.as_ref().is_some_and(|e|!e.kind.navigable()){return Err("That is a file, not a folder.".into())}
+    let cat=dev.children_max(&at,BROWSE_MAX)?;
+    Ok(cat.entries.into_iter().filter(|e|e.kind!=ObjectKind::Other).map(|e|WpdItem{dir:e.kind.navigable(),size:e.copy.as_ref().map(|c|c.size).or(e.size).unwrap_or(0),name:e.name}).collect())
+}
+
+/// Whether `parts` names a folder (or a device, or a storage) and not a file or nothing.
+pub(crate) fn wpd_is_dir(parts:&[String])->bool{
+    let Ok(_apartment)=ComApartment::new()else{return false};
+    resolve(parts).is_ok_and(|(_,_,e)|!e.is_some_and(|e|!e.kind.navigable()))
+}
+
+/// A name that is a legal Windows file name.
+fn safe_name(n:&str)->String{
+    let s:String=n.chars().map(|c|if "<>:\"/\\|?*".contains(c)||c.is_control(){'_'}else{c}).collect();
+    let s=s.trim_end_matches(['.',' ']).to_string();
+    if s.is_empty(){"_".into()}else{s}
+}
+
+/// The files and folders `parts` name, copied into `out` (a file as one file, a folder with what is in it); the new path. The device is
+/// only read. Used to open, drag and copy what the file manager shows of a phone.
+pub(crate) fn wpd_fetch(parts:&[String],out:&std::path::Path)->Result<PathBuf,String>{
+    let _apartment=ComApartment::new()?;
+    let (dev,_,found)=resolve(parts)?;
+    let e=found.ok_or("Choose something on the device.")?;
+    std::fs::create_dir_all(out).map_err(|e|format!("Could not make the folder for the copy: {e}"))?;
+    fetch_entry(&dev,&e,out,0)
+}
+
+fn fetch_entry(dev:&Device,e:&Entry,out:&std::path::Path,depth:usize)->WpdResult<PathBuf>{
+    if depth>MAX_DEPTH{return Err("The folders are nested too deeply.".into())}
+    let target=out.join(safe_name(&e.name));
+    if e.kind.navigable(){
+        std::fs::create_dir_all(&target).map_err(|e|format!("Could not make a folder: {e}"))?;
+        for child in dev.children_max(&e.id,BROWSE_MAX)?.entries.iter().filter(|c|c.kind!=ObjectKind::Other){
+            fetch_entry(dev,child,&target,depth+1)?;
+        }
+        return Ok(target);
+    }
+    let stamp=e.copy.as_ref().ok_or("The device does not give this file out.")?;
+    if stamp.size>MAX_COPY_BYTES{return Err("The file is too large to open from here.".into())}
+    dev.check_source(stamp)?;
+    let mut reader=dev.resource(stamp)?;
+    let mut file=std::fs::File::create(&target).map_err(|e|format!("Could not make {}: {e}",target.display()))?;
+    let n=io::copy(&mut reader,&mut file).map_err(|e|format!("Reading {} from the device failed: {e}",e_name(stamp)))?;
+    if n!=stamp.size{
+        drop(file);
+        let _=std::fs::remove_file(&target);
+        return Err(format!("{} came out incomplete ({n} of {} bytes).",e_name(stamp),stamp.size));
+    }
+    Ok(target)
+}
+
+fn e_name(s:&SourceStamp)->&str{&s.name}
 
 #[derive(Clone,Debug,PartialEq,Eq)]
 struct UploadFolder{id:Vec<u16>,parent:Vec<u16>,persistent:Vec<u16>,name:String}
@@ -826,7 +916,10 @@ impl Device{
         Ok((format!("Uploaded and byte-verified {} bytes: {}. The local source was not changed.",reviewed.size,reviewed.name),actual))
     }
 
-    fn children(&self,parent:&[u16])->WpdResult<Catalog>{
+    fn children(&self,parent:&[u16])->WpdResult<Catalog>{self.children_max(parent,MAX_OBJECTS)}
+
+    /// [`Device::children`] reading up to `max` objects (the file manager lists a phone's camera folder whole).
+    fn children_max(&self,parent:&[u16],max:usize)->WpdResult<Catalog>{
         if !valid_id(parent){return Err("Invalid device folder identifier.".into())}
         let parentw=nul(parent);
         let content=api(unsafe{self.0.Content()},"Read device content")?;
@@ -839,8 +932,8 @@ impl Device{
         let mut out=Catalog::empty();
         let mut seen=HashSet::new();
         let mut examined=0usize;
-        while examined<MAX_OBJECTS{
-            let mut raw=TaskStrings::empty(BATCH.min(MAX_OBJECTS-examined));
+        while examined<max{
+            let mut raw=TaskStrings::empty(BATCH.min(max-examined));
             let mut fetched=0u32;
             let hr=unsafe{objects.Next(&mut raw.0,&mut fetched)};
             api(hr.ok(),"Enumerate folder items")?;
@@ -870,7 +963,7 @@ impl Device{
             }
             if hr.0==1{break}
             if count<raw.0.len(){out.partial=true;break}
-            if examined==MAX_OBJECTS{out.partial=true;}
+            if examined==max{out.partial=true;}
         }
         // Navigable objects first; names are display data only.
         out.entries.sort_by(|a,b|b.kind.navigable().cmp(&a.kind.navigable()).then_with(||a.name.to_lowercase().cmp(&b.name.to_lowercase())).then_with(||a.id.cmp(&b.id)));

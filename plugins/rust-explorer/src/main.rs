@@ -31,6 +31,7 @@ use desktop::*;
 mod natural; // names in natural order (file2 before file10)
 mod listing; // a folder listed in one pass with FindFirstFileExW (large fetch)
 mod longpath; // the \\?\ form of a path past MAX_PATH, for the Win32 calls that take a plain path
+mod wpdpath; // where a phone's folders are in the file manager (`\\?\WPD\device\storage\folder`)
 mod zipx; // our own ZIP engine (deflate, inflate, container)
 mod transfer_popup;
 mod eject;

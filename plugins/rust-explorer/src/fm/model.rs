@@ -408,7 +408,7 @@ impl Fm {
     /// Inside a `.zip`: read-only here.
     #[must_use]
     pub fn in_zip(&self) -> bool {
-        !self.at_pc() && crate::zipx::split_zip(&self.dir).is_some()
+        !self.at_pc() && (crate::zipx::split_zip(&self.dir).is_some() || crate::wpdpath::is_wpd(&self.dir))
     }
 
     #[must_use]
@@ -769,6 +769,9 @@ impl Fm {
     pub fn up(&mut self, cx: &mut Cx) {
         if self.virtual_dir() {
             return;
+        }
+        if crate::wpdpath::is_wpd(&self.dir) {
+            return match crate::wpdpath::up(&self.dir) { Some(p) => self.go(p, cx), None => self.go(pc_dir(), cx) };
         }
         match self.dir.parent().map(Path::to_path_buf) {
             Some(p) if crate::zipx::split_zip(&self.dir).is_some() || !p.as_os_str().is_empty() => self.go(p, cx),
