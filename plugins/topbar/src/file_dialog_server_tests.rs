@@ -223,7 +223,7 @@ fn a_save_name_that_does_not_exist_yet_is_still_an_item() {
         CoTaskMemFree(Some(p.0.cast::<c_void>().cast_const()));
         let attrs = item.GetAttributes(SFGAO_FILESYSTEM).unwrap();
         assert_eq!(attrs.0 & SFGAO_FILESYSTEM.0, SFGAO_FILESYSTEM.0);
-        assert_eq!(item.Compare(Ref::from(&item), 0).unwrap(), 0);
+        assert_eq!(item.Compare(&item, 0).unwrap(), 0);
     }
     // a folder that is not there is no item, and a file that is there is still a real shell item
     assert!(item_for(&dir.join("no-such-folder").join("x.jpg")).is_err());
