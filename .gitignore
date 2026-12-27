@@ -6,3 +6,4 @@ target/
 .claude/
 CLAUDE.md
 /payload/*.dll
+*.patch
