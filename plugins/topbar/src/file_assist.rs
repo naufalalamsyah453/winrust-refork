@@ -333,7 +333,7 @@ pub fn assist(){
     let over=home;
     let multiple=t.mode==Mode::Open && allows_multiple(dialog);
     // the window the dialog belongs to: the one that was active before the dialog, and the one to be active again after it
-    let owner=unsafe{window_to_refocus(dialog,t.pid)};
+    let owner=winrust_ui::ReturnFocus::exact(unsafe{window_to_refocus(dialog,t.pid)} as isize);
     let choice=browse::assist(browse::Assist{mode:t.mode,app,suggested,filter,over,multiple,start:None});
     let paths=match choice{
         Choice::Open(paths) if t.mode==Mode::Open && accepts_count(multiple,paths.len())=>paths,
@@ -428,23 +428,26 @@ unsafe fn force_foreground(window:HWND){
 }
 
 /// Waits for the dialog to close (it was told to), then returns the focus to the window it belonged to.
-unsafe fn settle(dialog:HWND,owner:HWND){
+unsafe fn settle(dialog:HWND,owner:Option<winrust_ui::ReturnFocus>){
     for _ in 0..60{
         if unsafe{IsWindow(dialog)}==0{break}
         std::thread::sleep(std::time::Duration::from_millis(25));
     }
-    if unsafe{IsWindow(dialog)}==0 && !owner.is_null() && unsafe{IsWindow(owner)}!=0 && unsafe{IsWindowVisible(owner)}!=0{
-        // an owner that was disabled while the dialog was open cannot be activated until the application enables it again
-        for _ in 0..40{
-            if unsafe{IsWindow(owner)}==0 || unsafe{GetWindowLongPtrW(owner,GWL_STYLE)}&(WS_DISABLED as isize)==0{break}
-            std::thread::sleep(std::time::Duration::from_millis(25));
+    if unsafe{IsWindow(dialog)}!=0{return}
+    let Some(target)=owner else{return};
+    // The application may enable its owner only after the native modal loop exits.
+    for _ in 0..40{
+        if target.live().is_none(){return}
+        if let Some(hwnd)=target.enabled_owner(){
+            if unsafe{GetForegroundWindow()} as isize!=hwnd{unsafe{force_foreground(hwnd as HWND)}}
+            return
         }
-        unsafe{force_foreground(owner)};
+        std::thread::sleep(std::time::Duration::from_millis(25));
     }
 }
 
 /// The WinRust picker was closed without a choice: the dialog is cancelled without ever being seen again, and the focus goes back.
-unsafe fn dismiss(dialog:HWND,home:Option<[i32;4]>,owner:HWND){
+unsafe fn dismiss(dialog:HWND,home:Option<[i32;4]>,owner:Option<winrust_ui::ReturnFocus>){
     if unsafe{IsWindow(dialog)}==0{return}
     unsafe{
         // back in its place (an application may remember it), but not shown

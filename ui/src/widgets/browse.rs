@@ -23,7 +23,11 @@ const READY: u32 = 0x8001;
 /// Call only on a fresh worker with its own message queue.
 /// Cancellation and host failure never launch a second dialog.
 pub fn open(title: &'static str, label: &'static str, extensions: &'static [&'static str]) -> Choice {
-    display(title, label, extensions, None)
+    open_for(crate::ReturnFocus::capture(0), title, label, extensions)
+}
+
+pub fn open_for(origin: Option<crate::ReturnFocus>, title: &'static str, label: &'static str, extensions: &'static [&'static str]) -> Choice {
+    display(title, label, extensions, None, origin)
 }
 
 /// What an assisted picker copies from the dialog it stands in for.
@@ -50,12 +54,18 @@ fn start_dir(a: &Assist) -> PathBuf {
 
 /// Assisted selection leaves the caller responsible for validation and confirmation.
 pub fn assist(request: Assist) -> Choice {
-    display("WinRust Explorer", "All files", &[], Some(request))
+    // The native-dialog companion already restores its owner after the
+    // underlying dialog has finished. It must not refocus the hidden dialog.
+    assist_for(request, None)
 }
 
-fn display(title: &'static str, label: &'static str, extensions: &'static [&'static str], assist: Option<Assist>) -> Choice {
+pub fn assist_for(request: Assist, origin: Option<crate::ReturnFocus>) -> Choice {
+    display("WinRust Explorer", "All files", &[], Some(request), origin)
+}
+
+fn display(title: &'static str, label: &'static str, extensions: &'static [&'static str], assist: Option<Assist>, origin: Option<crate::ReturnFocus>) -> Choice {
     let (send, recv) = mpsc::channel();
-    let dialog = Browser { title, label, extensions, assist, picker: None, send };
+    let dialog = Browser { origin, title, label, extensions, assist, picker: None, send };
     let code = run(Box::new(dialog), Options {
         class: "WinRustCompactBrowse", size: (744.0, 540.0), icon: 0, place_file: None,
     });
@@ -64,6 +74,7 @@ fn display(title: &'static str, label: &'static str, extensions: &'static [&'sta
 }
 
 struct Browser {
+    origin: Option<crate::ReturnFocus>,
     title: &'static str,
     label: &'static str,
     extensions: &'static [&'static str],
@@ -92,6 +103,7 @@ fn acceptable(paths: &[PathBuf], multiple: bool) -> bool {
 }
 
 impl App for Browser {
+    fn return_focus(&self) -> Option<crate::ReturnFocus> { self.origin }
     fn title(&self) -> String { self.title.into() }
     fn min_size(&self) -> (f32, f32) { (440.0, 362.0) }
     fn caption_height(&self) -> f32 { 36.0 }

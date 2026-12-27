@@ -127,7 +127,7 @@ fn suggested_name(input:&str,format:Format)->PathBuf{
     PathBuf::from(format!("image{}{}.{}",if stem.is_empty(){""}else{"-"},stem,format.ext))
 }
 type Picked=Arc<Mutex<Option<(PathBuf,SaveTarget)>>>;
-struct SaveImage{suggested:PathBuf,format:Format,picker:Option<Picker>,picked:Picked}
+struct SaveImage{origin:Option<winrust_ui::ReturnFocus>,suggested:PathBuf,format:Format,picker:Option<Picker>,picked:Picked}
 impl SaveImage{
     fn finish(&mut self,choice:Choice,cx:&mut Cx){
         match choice{
@@ -146,6 +146,7 @@ impl SaveImage{
     }
 }
 impl App for SaveImage{
+    fn return_focus(&self)->Option<winrust_ui::ReturnFocus>{self.origin}
     fn title(&self)->String{"WinRust · Save image as".into()}
     fn min_size(&self)->(f32,f32){(720.0,560.0)}
     fn caption_height(&self)->f32{38.0}
@@ -173,10 +174,11 @@ impl App for SaveImage{
     fn wake(&mut self,cx:&mut Cx){if let Some(p)=&mut self.picker{p.poll(cx);}}
 }
 fn run_request(req:Request)->Result<&'static str,String>{
+    let origin=winrust_ui::ReturnFocus::capture(0);
     let data=open_stage(&req)?;
     let format=identify(&data).ok_or("Unsupported image signature. The original browser download was kept.")?;
     let picked:Picked=Arc::new(Mutex::new(None));
-    let dialog=SaveImage{suggested:suggested_name(&req.suggested,format),format,picker:None,picked:picked.clone()};
+    let dialog=SaveImage{origin,suggested:suggested_name(&req.suggested,format),format,picker:None,picked:picked.clone()};
     let code=run_window(Box::new(dialog),Options{class:"WinRustFirefoxImageSave",size:(820.0,620.0),icon:0,place_file:None});
     if code!=0{return Err("The WinRust picker could not open.".into())}
     let Some((path,target))=picked.lock().unwrap().take()else{return Ok("WR1 cancel")};

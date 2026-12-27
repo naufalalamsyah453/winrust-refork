@@ -82,6 +82,8 @@ pub trait App {
     }
     /// Files were dropped on the window.
     fn drop(&mut self, _paths: Vec<String>, _x: f32, _y: f32, _cx: &mut Cx) {}
+    /// Optional caller to activate only after close has been accepted.
+    fn return_focus(&self) -> Option<crate::ReturnFocus> { None }
     /// The window is about to close; false refuses (unsaved work, a copy in progress).
     fn close(&mut self, _cx: &mut Cx) -> bool {
         true

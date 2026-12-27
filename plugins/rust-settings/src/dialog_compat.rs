@@ -198,6 +198,7 @@ impl Dialog{
 }
 type PickResult=Arc<Mutex<Option<Selection>>>;
 struct DialogWindow{
+    origin:Option<winrust_ui::ReturnFocus>,
     request:Request,directory:PathBuf,picker:Option<Picker>,
     result:PickResult,review:Option<(PathBuf,SaveTarget,usize)>,
 }
@@ -224,6 +225,7 @@ impl DialogWindow{
     }
 }
 impl App for DialogWindow{
+    fn return_focus(&self)->Option<winrust_ui::ReturnFocus>{self.origin}
     fn title(&self)->String{self.request.title.clone()}
     fn min_size(&self)->(f32,f32){(720.0,560.0)}
     fn caption_height(&self)->f32{38.0}
@@ -273,7 +275,7 @@ impl App for DialogWindow{
 }
 fn select_ui(request:Request,directory:PathBuf)->Result<Option<Selection>>{
     let result:PickResult=Arc::new(Mutex::new(None));
-    let app=DialogWindow{request,directory,picker:None,result:result.clone(),review:None};
+    let app=DialogWindow{origin:winrust_ui::ReturnFocus::capture(0),request,directory,picker:None,result:result.clone(),review:None};
     // Modal compatibility test executable owns its window/thread. No process
     // injection, registry overrides, foreign owner or global IPC server.
     let code=run_window(Box::new(app),Options{class:"WinRustDialogCompat",size:(840.0,620.0),icon:1,place_file:None});

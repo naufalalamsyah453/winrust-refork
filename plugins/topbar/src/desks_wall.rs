@@ -187,9 +187,10 @@ pub(crate) unsafe fn set(id: u32, src: Option<&Path>) -> bool {
 
 /// The file dialog for a desktop's picture, on a thread of its own (it is modal); what is chosen comes back as `WALL_PICKED`.
 pub(crate) fn choose(id: u32) {
+    let origin = winrust_ui::ReturnFocus::capture(0);
     thread::spawn(move || {
         use winrust_ui::widgets::{browse, picker::Choice};
-        match browse::open("Desktop background", "Pictures", &["jpg","jpeg","jfif","png","bmp","gif","tif","tiff"]) {
+        match browse::open_for(origin, "Desktop background", "Pictures", &["jpg","jpeg","jfif","png","bmp","gif","tif","tiff"]) {
             Choice::Open(mut paths) => {
                 if let Some(path) = paths.pop() { post_picture(id, path); }
                 return;

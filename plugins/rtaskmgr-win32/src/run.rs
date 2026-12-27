@@ -340,7 +340,7 @@ pub fn start(line: &str, hwnd: isize, admin: bool) -> Outcome {
 /// The file dialog of "Browse", modal over `hwnd`.
 pub fn browse(hwnd: isize) -> Option<String> {
     use winrust_ui::widgets::{browse, picker::Choice};
-    match browse::open("Run new task", "Programs", &["exe","com","bat","cmd","msc","cpl"]) {
+    match browse::open_for(winrust_ui::ReturnFocus::capture(hwnd), "Run new task", "Programs", &["exe","com","bat","cmd","msc","cpl"]) {
         Choice::Open(paths) => return paths.first()?.to_str().map(str::to_owned),
         Choice::System => {}
         _ => return None,

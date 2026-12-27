@@ -1695,6 +1695,11 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
                         ShowWindow(hwnd, SW_HIDE);
                     }
                 } else {
+                    // Activation may send WM_ACTIVATE synchronously. Release
+                    // the host borrow before calling into user32.
+                    if let Some(target) = with(hwnd, |h| h.core.app.return_focus()).flatten() {
+                        target.before_destroy(hwnd as isize);
+                    }
                     // SAFETY: our own window.
                     unsafe { DestroyWindow(hwnd) };
                 }

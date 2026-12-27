@@ -114,10 +114,11 @@ pub fn overwrite_question(path: &Path) -> String {
     format!("{name} already exists.\nDo you want to replace it?")
 }
 
-fn confirm_overwrite(path: &Path) -> bool {
+fn confirm_overwrite(path: &Path, origin: Option<winrust_ui::ReturnFocus>) -> bool {
     use windows_sys::Win32::UI::WindowsAndMessaging::{IDYES, MB_DEFBUTTON2, MB_ICONWARNING, MB_SETFOREGROUND, MB_TOPMOST, MB_YESNO, MessageBoxW};
     let (text, title) = (winrust_common::wide(&overwrite_question(path)), winrust_common::wide("Confirm Save As"));
-    unsafe { MessageBoxW(std::ptr::null_mut(), text.as_ptr(), title.as_ptr(), MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2 | MB_SETFOREGROUND | MB_TOPMOST) == IDYES }
+    let parent = origin.and_then(|w| w.enabled_owner()).unwrap_or(0);
+    unsafe { MessageBoxW(parent as _, text.as_ptr(), title.as_ptr(), MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2 | MB_SETFOREGROUND | MB_TOPMOST) == IDYES }
 }
 
 /// A file type of `SetFileTypes` as the picker's filter: its name and the extensions of `*.txt;*.md`. None for all files.
@@ -325,6 +326,8 @@ impl Drop for SaveDialog {
 
 /// Runs the picker for a dialog and records what was chosen. Save: the default extension is added and replacing a file is asked first.
 fn show(state: &Mutex<State>, owner: HWND) -> Result<()> {
+    // Keep the same caller across overwrite retries and picker threads.
+    let origin = winrust_ui::ReturnFocus::capture(owner.0 as isize);
     let lock = || state.lock().unwrap_or_else(|e| e.into_inner());
     let (options, save, filters, type_index, start, default_ext, mut suggested) = {
         let s = lock();
@@ -339,7 +342,7 @@ fn show(state: &Mutex<State>, owner: HWND) -> Result<()> {
         // The picker is a window with its own message loop: it gets a thread of its own, and this call waits for it.
         let choice = std::thread::Builder::new()
             .name("file-dialog-picker".into())
-            .spawn(move || browse::assist(request))
+            .spawn(move || browse::assist_for(request, origin))
             .map_err(|_| Error::from(E_FAIL))?
             .join()
             .map_err(|_| Error::from(E_FAIL))?;
@@ -349,7 +352,7 @@ fn show(state: &Mutex<State>, owner: HWND) -> Result<()> {
         };
         if save {
             let path = with_default_extension(paths.remove(0), &default_ext);
-            if must_confirm(options, path.exists()) && !confirm_overwrite(&path) {
+            if must_confirm(options, path.exists()) && !confirm_overwrite(&path, origin) {
                 // "No": back to the picker with that name, as the system dialog goes back to its own
                 suggested = path.file_name().map(PathBuf::from);
                 continue;
