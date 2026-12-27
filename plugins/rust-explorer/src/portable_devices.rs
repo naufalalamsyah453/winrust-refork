@@ -992,7 +992,8 @@ impl Read for ResourceReader{
         let mut got=0u32;
         let hr=unsafe{self.stream.Read(buf.as_mut_ptr().cast(),len as u32,Some(&mut got))};
         hr.ok().map_err(|e|io::Error::other(format!("Device stream read failed: 0x{:08X}",e.code().0 as u32)))?;
-        if got as usize>len||got==0&&hr.0==0{return Err(io::Error::other("Invalid device stream length"))}
+        // Zero bytes is the end of the file (S_OK or S_FALSE); only a count larger than the buffer is invalid.
+        if got as usize>len{return Err(io::Error::other("Invalid device stream length"))}
         Ok(got as usize)
     }
 }
