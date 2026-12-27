@@ -1486,6 +1486,7 @@ fn a_portable_device_is_a_place_that_opens_in_the_window_on_a_primary_click(){
     let mut t=T::new("folder");
     let dir=t.dir();
     t.fm.places.devices=vec!["Pixel 8".into()];
+    t.fake.fs.lock().unwrap().insert(crate::wpdpath::path(&["Pixel 8".to_string()]),Vec::new()); // what the device lists
     t.click(ID_DEVICE+1,Button::Left); // no such device
     t.click(ID_DEVICE,Button::Right);
     assert!(t.menu.is_none());
