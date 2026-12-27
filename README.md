@@ -57,6 +57,7 @@
 | v0.8.47 | Several files can be picked again: the picker waits for the dialog's file view before deciding. After a choice the original dialog stays out of sight until it closes (it only returns when it asks something, such as replacing a file). |
 | v0.8.48 | Settings → About has a row that opens Windows Security's own exclusions page, so you can add one yourself. WinRust never adds, reads or changes an exclusion itself. |
 | v0.8.49 | Fixed that row: the click did nothing (its link scheme was not allow-listed). Reworded it around WinRust specifically, and it now names the exact folder to add. |
+| v0.8.68 | Fix: with the WinRust file picker turned on, Firefox showed the WinRust "Save as" picker twice after Save. The picker's COM server could not return the chosen file as a shell item while it did not exist yet, so Firefox treated the dialog as failed and fell back to its own dialog, which the bar replaced with a second WinRust picker. |
 | v0.8.67 | Settings → Keyboard & mouse: cursor scheme drop-down (bundled Bibata Modern Ice Regular, Large and Extra Large, plus Windows Default and every built-in Windows scheme) and a cursor size slider (32–256 px in 16-pixel steps). |
 | v0.8.66 | Fix: the title of a dialog ("Delete … permanently?") with a long file name ran out of the box; it now wraps to up to three lines. Fix (probable cause): Firefox showed "Save as" twice, the bar now waits longer for a confirmed dialog to close. Fix (probable cause): the window that opened a file dialog could end up behind others and inactive. |
 | v0.8.65 | Fix: opening or copying a file from a phone failed with "Invalid device stream length" (the end of the file was read as an error). |
@@ -76,6 +77,10 @@
 | v0.8.55 | Start menu animation option (Zoom / Slide up from the bottom and back down). Minimize / restore animation now draws the window itself (`PrintWindow`), so windows lying on top of it no longer get frozen into the shrinking picture. |
 | v0.8.54 | The version the bar's panel and Settings show is now the newer of the updater's `version.txt` and the build itself: installing a release by hand no longer leaves the old number on screen. |
 | Next | Desktop checks of the COM file picker (events, customization), P3 and wider picker compatibility. Third-party notifications remain deferred. |
+
+### Changes in v0.8.68
+
+- **The WinRust "Save as" picker no longer appears twice in Firefox (with the WinRust file picker switch on).** After Save, the picker's COM server returned the chosen name as a shell item. Windows can make such an item only for a file that exists, and a save name does not exist yet, so the answer failed. Firefox then treated the dialog as failed, fell back to its own dialog, and the bar replaced that one with a second WinRust picker. The server now answers with an item of its own for a save name inside an existing folder. Existing files still get a real Windows item.
 
 ### Changes in v0.8.67
 

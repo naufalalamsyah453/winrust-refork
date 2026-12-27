@@ -21,15 +21,17 @@ use windows::{
         System::{
             Com::{CLSCTX_LOCAL_SERVER, COINIT_MULTITHREADED, CoInitializeEx, CoRegisterClassObject, CoRevokeClassObject, CoTaskMemAlloc,
                 CoTaskMemFree, CoUninitialize, IBindCtx, IClassFactory, IClassFactory_Impl, REGCLS_MULTIPLEUSE},
-            SystemServices::SFGAO_FLAGS,
+            SystemServices::{SFGAO_FLAGS, SFGAO_FILESYSTEM, SFGAO_FOLDER},
         },
         UI::{
             Shell::{
                 Common::COMDLG_FILTERSPEC, FDAP, FOS_ALLOWMULTISELECT, FOS_FILEMUSTEXIST, FOS_NOCHANGEDIR, FOS_NOREADONLYRETURN, FOS_OVERWRITEPROMPT,
                 FOS_PATHMUSTEXIST, FOS_PICKFOLDERS, FileOpenDialog, FileSaveDialog, IEnumShellItems, IEnumShellItems_Impl, IFileDialogEvents,
                 IFileDialog_Impl, IFileOpenDialog, IFileOpenDialog_Impl, IFileOperationProgressSink, IFileSaveDialog, IFileSaveDialog_Impl,
-                IModalWindow_Impl, IShellItem, IShellItemArray, IShellItemArray_Impl, IShellItemFilter, SHCreateItemFromParsingName,
-                SIATTRIBFLAGS, SIGDN_FILESYSPATH, FILEOPENDIALOGOPTIONS,
+                IModalWindow_Impl, IShellItem, IShellItemArray, IShellItemArray_Impl, IShellItemFilter, IShellItem_Impl, SHCreateItemFromParsingName,
+                SIATTRIBFLAGS, SIGDN, SIGDN_DESKTOPABSOLUTEEDITING, SIGDN_DESKTOPABSOLUTEPARSING, SIGDN_FILESYSPATH, SIGDN_NORMALDISPLAY,
+                SIGDN_PARENTRELATIVE, SIGDN_PARENTRELATIVEEDITING, SIGDN_PARENTRELATIVEFORADDRESSBAR, SIGDN_PARENTRELATIVEPARSING,
+                FILEOPENDIALOGOPTIONS,
                 PropertiesSystem::{GETPROPERTYSTOREFLAGS, IPropertyDescriptionList, IPropertyStore},
             },
             WindowsAndMessaging::{GetWindowRect, GetWindowThreadProcessId},
@@ -208,8 +210,58 @@ impl Drop for OpenDialog {
     }
 }
 
+/// The shell item for a path. A file that is about to be saved does not exist yet, and the shell factory only answers for files
+/// that are there; the system's own save dialog returns an item for the name it is about to create, so that is what [`PathItem`] is.
 fn item_for(path: &Path) -> Result<IShellItem> {
-    unsafe { SHCreateItemFromParsingName(&HSTRING::from(path.to_string_lossy().as_ref()), None::<&IBindCtx>) }
+    unsafe {
+        if let Ok(item) = SHCreateItemFromParsingName::<_, _, IShellItem>(&HSTRING::from(path.to_string_lossy().as_ref()), None::<&IBindCtx>) {
+            return Ok(item);
+        }
+    }
+    // Only a name inside a folder that exists: a path whose folder is missing is no item at all.
+    if path.file_name().is_none() || !path.parent().is_some_and(Path::is_dir) {
+        return Err(E_FAIL.into());
+    }
+    Ok(PathItem { path: path.to_path_buf() }.into())
+}
+
+/// A save name that does not exist yet: its path, its name and the few attributes callers ask for. Everything else is not offered.
+#[implement(IShellItem)]
+struct PathItem {
+    path: PathBuf,
+}
+
+impl IShellItem_Impl for PathItem_Impl {
+    fn BindToHandler(&self, _pbc: Ref<IBindCtx>, _bhid: *const GUID, _riid: *const GUID, _ppv: *mut *mut c_void) -> Result<()> {
+        Err(E_NOTIMPL.into())
+    }
+    fn GetParent(&self) -> Result<IShellItem> {
+        item_for(self.path.parent().ok_or_else(|| Error::from(E_FAIL))?)
+    }
+    fn GetDisplayName(&self, sigdnname: SIGDN) -> Result<PWSTR> {
+        let full = sigdnname == SIGDN_FILESYSPATH || sigdnname == SIGDN_DESKTOPABSOLUTEPARSING || sigdnname == SIGDN_DESKTOPABSOLUTEEDITING;
+        let leaf = sigdnname == SIGDN_NORMALDISPLAY || sigdnname == SIGDN_PARENTRELATIVE || sigdnname == SIGDN_PARENTRELATIVEEDITING
+            || sigdnname == SIGDN_PARENTRELATIVEFORADDRESSBAR || sigdnname == SIGDN_PARENTRELATIVEPARSING;
+        if full {
+            co_string(&self.path.to_string_lossy())
+        } else if leaf {
+            co_string(&self.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())
+        } else {
+            Err(E_INVALIDARG.into())
+        }
+    }
+    fn GetAttributes(&self, sfgaomask: SFGAO_FLAGS) -> Result<SFGAO_FLAGS> {
+        let mut flags = SFGAO_FILESYSTEM.0;
+        if self.path.is_dir() {
+            flags |= SFGAO_FOLDER.0;
+        }
+        Ok(SFGAO_FLAGS(flags & sfgaomask.0))
+    }
+    fn Compare(&self, psi: Ref<IShellItem>, _hint: u32) -> Result<i32> {
+        let other = unsafe { psi.ok()?.GetDisplayName(SIGDN_FILESYSPATH)?.to_string().unwrap_or_default() };
+        let own = self.path.to_string_lossy();
+        Ok(if own.eq_ignore_ascii_case(&other) { 0 } else if own.as_ref() < other.as_str() { -1 } else { 1 })
+    }
 }
 
 fn item_path(item: &IShellItem) -> Result<PathBuf> {

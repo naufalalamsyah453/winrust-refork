@@ -200,6 +200,43 @@ fn the_result_array_hands_out_real_shell_items() {
 }
 
 #[test]
+fn a_save_name_that_does_not_exist_yet_is_still_an_item() {
+    com();
+    let dir = std::env::temp_dir().join(format!("wr-save-item-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    // drop any leftover from an earlier run: the name must not exist for this test
+    let _ = std::fs::remove_file(dir.join("new-name.jpg"));
+    let missing = dir.join("new-name.jpg");
+    let item = item_for(&missing).expect("a save name inside an existing folder is an item");
+    unsafe {
+        let sigdn = |name: SIGDN| {
+            let p = item.GetDisplayName(name).unwrap();
+            let text = p.to_string().unwrap();
+            CoTaskMemFree(Some(p.0.cast::<c_void>().cast_const()));
+            text
+        };
+        assert_eq!(sigdn(SIGDN_FILESYSPATH).to_lowercase(), missing.to_string_lossy().to_lowercase());
+        assert_eq!(sigdn(SIGDN_NORMALDISPLAY), "new-name.jpg");
+        let parent = item.GetParent().unwrap();
+        let p = parent.GetDisplayName(SIGDN_FILESYSPATH).unwrap();
+        assert_eq!(p.to_string().unwrap().to_lowercase(), dir.to_string_lossy().to_lowercase());
+        CoTaskMemFree(Some(p.0.cast::<c_void>().cast_const()));
+        let attrs = item.GetAttributes(SFGAO_FILESYSTEM).unwrap();
+        assert_eq!(attrs.0 & SFGAO_FILESYSTEM.0, SFGAO_FILESYSTEM.0);
+        assert_eq!(item.Compare(Ref::from(&item), 0).unwrap(), 0);
+    }
+    // a folder that is not there is no item, and a file that is there is still a real shell item
+    assert!(item_for(&dir.join("no-such-folder").join("x.jpg")).is_err());
+    let existing = item_for(&std::env::current_exe().unwrap()).unwrap();
+    unsafe {
+        let p = existing.GetDisplayName(SIGDN_FILESYSPATH).unwrap();
+        assert!(p.to_string().unwrap().len() > 3);
+        CoTaskMemFree(Some(p.0.cast::<c_void>().cast_const()));
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
 fn the_class_factory_makes_dialogs_and_refuses_aggregation() {
     com();
     let factory: IClassFactory = Factory { save: false }.into();
