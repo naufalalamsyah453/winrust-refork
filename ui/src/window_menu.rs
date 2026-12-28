@@ -6,7 +6,7 @@ pub(crate) const TAG: u32 = 0x57434150;
 pub const REQUEST: u32 = WM_APP + 126;
 pub const RECORD: usize = 1;
 pub const SHOT: usize = 2;
-pub(crate) const PRIVACY: usize = 3;
+pub const PRIVACY: usize = 3;
 const HIDDEN: windows_sys::core::PCWSTR = windows::core::w!("WinRust.CaptureExcluded").0;
 const REQUESTED: windows_sys::core::PCWSTR = windows::core::w!("WinRust.CaptureRequest").0;
 
@@ -27,7 +27,7 @@ pub(crate) fn clear(window: isize) {
     }
 }
 
-pub(crate) fn items(hidden: bool, maximized: bool) -> Vec<MenuItem> {
+pub fn items(hidden: bool, maximized: bool) -> Vec<MenuItem> {
     vec![
         MenuItem::new("Record this window").value(RECORD).disabled(hidden),
         MenuItem::new("Screenshot this window").value(SHOT).disabled(hidden),

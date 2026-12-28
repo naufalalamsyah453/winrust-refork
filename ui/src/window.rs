@@ -1502,7 +1502,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
                 event(hwnd, |h| {
                     if !h.core.ov.modal() || h.core.ov.menu_open() {
                         let s = h.core.scale;
-                        let at = Rect::new((point.x as f32/s).max(0.0),(point.y as f32/s).max(0.0),1.0,1.0);
+                        let at = Rect::new((point.x as f32/s).max(0.0),(point.y as f32/s).max(0.0),0.0,0.0);
                         h.core.ov.open_menu(crate::window_menu::TAG,items,at,now);
                         h.core.ask_redraw();
                     }

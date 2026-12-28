@@ -144,14 +144,14 @@ fn menu_slot(id: Id) -> Option<(usize, usize)> {
     (n >= 0).then_some((n as usize / 256, n as usize % 256))
 }
 
-const MENU_MS: u32 = 160;
+pub const MENU_MS: u32 = 160;
 const DIALOG_MS: u32 = 220;
 const TOAST_MS: u64 = 4200;
 const TIP_DELAY: u64 = 500;
 const MARGIN: f32 = 8.0;
-const ROW: f32 = 32.0;
-const SEP: f32 = 11.0;
-const PAD: f32 = 6.0;
+pub const ROW: f32 = 32.0;
+pub const SEP: f32 = 11.0;
+pub const PAD: f32 = 6.0;
 
 struct Level {
     items: Vec<MenuItem>,
@@ -265,7 +265,38 @@ fn place_side(parent: Rect, row: Rect, size: (f32, f32), win: Rect) -> (Rect, (f
     (Rect::new(x, y, w, h), (x + if left { w } else { 0.0 }, row.y.max(y)))
 }
 
-fn level_height(items: &[MenuItem]) -> f32 {
+/// Both in-window and shell-hosted context menus use the same row renderer.
+pub fn paint_menu_row(c: &mut Canvas<'_>, row: Rect, it: &MenuItem, icons: bool, lit: f32) {
+    if it.sep {
+        c.fill(Rect::new(row.x + 2.0, row.y + 5.0, row.w - 4.0, 1.0), 0.0, Rgba::white(0.07));
+        return;
+    }
+    let font = BODY;
+    let kfont = Font::new(12.0, 400);
+    c.fill(row, 8.0, Rgba::white(0.08 * lit));
+    let ink = if it.danger { look::RED } else { look::T1 };
+    let dim = if it.disabled { 0.4 } else { 1.0 };
+    let mut x = row.x + 10.0;
+    if icons {
+        let mid = (x + 7.5, row.cy());
+        if it.radio == Some(true) {
+            c.icon("M5 12.5l4.5 4.5L19 7", mid, 15.0, 2.2, look::T1.fade(dim), 0.0);
+        } else if let Some(d) = it.icon {
+            c.icon(d, mid, 15.0, 1.9, (if it.danger { look::RED } else { look::T2 }).fade(dim), 0.0);
+        }
+        x += 25.0;
+    }
+    let end = row.x + row.w - 10.0 - if it.sub.is_empty() { 0.0 } else { 24.0 };
+    c.text(&it.text, Rect::new(x, row.y, end - x, row.h), font, ink.fade(dim), Align::Start);
+    if !it.kbd.is_empty() {
+        c.text(&it.kbd, Rect::new(row.x, row.y, row.w - 10.0, row.h), kfont, look::T3.fade(dim), Align::End);
+    }
+    if !it.sub.is_empty() {
+        c.icon("M9 6l6 6-6 6", (row.x + row.w - 17.0, row.cy()), 14.0, 2.0, look::T3.fade(dim), 0.0);
+    }
+}
+
+pub fn level_height(items: &[MenuItem]) -> f32 {
     2.0 * PAD + items.iter().map(|i| if i.sep { SEP } else { ROW }).sum::<f32>()
 }
 
@@ -586,6 +617,7 @@ impl Overlays {
     fn draw_menu(&mut self, c: &mut Canvas<'_>, f: &mut Frame<'_>, win: Rect, now: u64, mode: style::Anim) {
         f.item(MENU_BACK, win); // a click outside closes it
         let Some(m) = self.menu.as_mut() else { return };
+        let frame_menu = m.tag == crate::window_menu::TAG;
         let icons = m.levels.iter().any(|l| l.items.iter().any(|i| i.icon.is_some() || i.radio.is_some()));
         for lv in 0..m.levels.len() {
             let (done, rest) = m.levels.split_at_mut(lv);
@@ -610,6 +642,7 @@ impl Overlays {
                 }
                 _ => place(l.anchor, size, win),
             };
+            let origin = if frame_menu && lv==0 { (l.anchor.x,l.anchor.y) } else { origin };
             l.r = r;
             l.origin = origin;
             let dur = anim::timing(mode, MENU_MS, 0).0;
@@ -623,7 +656,7 @@ impl Overlays {
             }
             let (rows, items, hover) = (l.rows.clone(), l.items.clone(), l.hover);
             c.faded(t, |c| {
-                c.transformed(origin.0, origin.1, 0.97 + 0.03 * t, 0.0, -4.0 * (1.0 - t), |c| {
+                c.transformed(origin.0, origin.1, 0.97 + 0.03 * t, 0.0, if frame_menu {0.0} else {-4.0 * (1.0 - t)}, |c| {
                     c.outside(r, 12.0, |c| c.shadow(r, 12.0, 18.0, 48.0, Rgba::css(0, 0, 0, 0.55)));
                     c.fill(r, 12.0, look::MENU_SOLID);
                     c.ring(r.inset(-1.0), 13.0, 1.0, Rgba::css(0, 0, 0, 0.55));
@@ -631,7 +664,7 @@ impl Overlays {
                     for (i, it) in items.iter().enumerate() {
                         let row = rows[i];
                         if it.sep {
-                            c.fill(Rect::new(row.x + 2.0, row.y + 5.0, row.w - 4.0, 1.0), 0.0, Rgba::white(0.07));
+                            paint_menu_row(c,row,it,icons,0.0);
                             continue;
                         }
                         let hot: Hot = f.item(menu_row_id(lv, i), row);
@@ -639,27 +672,7 @@ impl Overlays {
                             f.hand();
                         }
                         let lit = hot.hover.max(f32::from(hover == Some(i) && it.live()));
-                        c.fill(row, 8.0, Rgba::white(0.08 * lit));
-                        let ink = if it.danger { look::RED } else { look::T1 };
-                        let dim = if it.disabled { 0.4 } else { 1.0 };
-                        let mut x = row.x + 10.0;
-                        if icons {
-                            let mid = (x + 7.5, row.cy());
-                            if it.radio == Some(true) {
-                                c.icon("M5 12.5l4.5 4.5L19 7", mid, 15.0, 2.2, look::T1.fade(dim), 0.0);
-                            } else if let Some(d) = it.icon {
-                                c.icon(d, mid, 15.0, 1.9, (if it.danger { look::RED } else { look::T2 }).fade(dim), 0.0);
-                            }
-                            x += 25.0;
-                        }
-                        let end = row.x + row.w - 10.0 - if it.sub.is_empty() { 0.0 } else { 24.0 };
-                        c.text(&it.text, Rect::new(x, row.y, end - x, row.h), font, ink.fade(dim), Align::Start);
-                        if !it.kbd.is_empty() {
-                            c.text(&it.kbd, Rect::new(row.x, row.y, row.w - 10.0, row.h), kfont, look::T3.fade(dim), Align::End);
-                        }
-                        if !it.sub.is_empty() {
-                            c.icon("M9 6l6 6-6 6", (row.x + row.w - 17.0, row.cy()), 14.0, 2.0, look::T3.fade(dim), 0.0);
-                        }
+                        paint_menu_row(c,row,it,icons,lit);
                     }
                 });
             });

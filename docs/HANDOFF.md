@@ -314,3 +314,7 @@ Branch `feat/window-capture-menu` menambahkan menu klik kanan pada bingkai aplik
 ## v0.8.72 · 28 Desember 2026
 
 Menu taskbar mendukung pemilihan jendela. Klik kanan bingkai pihak ketiga bergantung pada hasil WM_NCHITTEST. Hide/Allow dan ikon mata hanya untuk jendela winrust-ui. Periksa sisi kanan bingkai pada perubahan proteksi, capture saat broker gagal 0x800706BE, Ctrl+C, Print Screen dan screenshot berulang ketika merekam. Pengujian visual menunggu pengguna.
+
+## Menu bingkai Firefox · 28 Desember 2026
+
+Branch `fix/firefox-frame-menu` menyatukan isi, ukuran baris, warna dan animasi menu bingkai dengan winrust-ui. UI Automation mengenali ruang kosong pada toolbar Firefox. Jika deteksi gagal atau lambat, menu bawaan tetap berlaku. Uji manual setelah rilis mencakup kanan bawah layar, monitor di kiri, kolom URL, tab dan tombol Firefox. Shift + klik kanan membuka menu asli aplikasi eksternal.

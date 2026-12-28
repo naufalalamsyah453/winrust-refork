@@ -187,14 +187,6 @@ pub struct MenuPanel {
 const TITLE: f32 = 26.0;
 
 impl MenuPanel {
-    pub(crate) fn at_pointer(&mut self, pt: windows_sys::Win32::Foundation::POINT, work: windows_sys::Win32::Foundation::RECT, scale: f32) {
-        let (w,h) = ((self.size.0*scale).ceil() as i32,(self.size.1*scale).ceil() as i32);
-        let x = pt.x.min(work.right-w).max(work.left);
-        let y = if pt.y+h>work.bottom { pt.y-h } else { pt.y };
-        self.place.along = super::panel::Along::Abs(x,y.max(work.top));
-    }
-
-
     /// `max_h` is the room there is (DIPs): a menu that is taller shrinks its rows to fit (down to 30), then scrolls.
     #[must_use]
     pub fn new(items: Vec<Item>, width: f32, max_h: f32, side: Side, pick: impl Fn(usize) + 'static) -> Self {
