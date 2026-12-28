@@ -196,6 +196,8 @@ pub struct Core {
     rehover_until: u64,
     cursor: Option<Cursor>,
     pub hwnd: isize,
+    pub(crate) pin_pending: Option<bool>,
+    pub(crate) pin_shown: bool,
     pub(crate) privacy_pending: Option<bool>,
     /// Shift and Ctrl at the last click or key: what the host tells it (`Cx::mods`).
     pub held: Mods,
@@ -228,6 +230,8 @@ impl Core {
             rehover_until: 0,
             cursor: None,
             hwnd: 0,
+            pin_pending: None,
+            pin_shown: false,
             privacy_pending: None,
             held: Mods::default(),
             repeating: false,
@@ -256,21 +260,29 @@ impl Core {
         let (w, h) = self.size;
         let mut f = Frame { now, age: now.saturating_sub(self.born), leaving: 0, hover: self.hover, press: self.press.map(|p| p.0), size: self.size, opacity: 1.0, mo: &mut self.mo };
         self.app.draw(c, &mut f);
-        if crate::window_menu::hidden(self.hwnd) && !self.ov.modal() {
+        use crate::window_menu as wm;
+        self.pin_shown = !self.app.popup() && wm::pinned(self.hwnd);
+        let mut start = 8.0;
+        for (show,id,icon,tip) in [
+            (self.pin_shown,wm::PIN_ID,wm::PIN_ICON,wm::pin_label(false)),
+            (wm::hidden(self.hwnd),wm::EYE_ID,wm::EYE,"Allow recording and screen sharing"),
+        ] {
+            if !show || self.ov.modal() { continue; }
             use crate::widgets::look;
             // Use the first free caption slot without covering a tab or back button.
-            let x = (0..5).map(|n| 8.0+n as f32*26.0)
+            let x = (0..5).map(|n| start+n as f32*26.0)
                 .find(|x| !f.mo.hits.all().iter().any(|hit| {
                     let r = hit.r;
                     r.x < *x+24.0 && r.x+r.w > *x && r.y < 31.0 && r.y+r.h > 7.0
-                })).unwrap_or(8.0);
+                })).unwrap_or(start);
+            start = x + 26.0;
             let r = Rect::new(x,7.0,24.0,24.0);
-            let hot = f.item(crate::window_menu::EYE_ID,r);
+            let hot = f.item(id,r);
             f.hand();
-            f.tip("Allow recording and screen sharing");
+            f.tip(tip);
             c.fill(r,8.0,look::MENU_SOLID);
             c.fill(r,8.0,look::accent().alpha(0.14+hot.hover*0.16));
-            c.icon(crate::window_menu::EYE,(r.cx(),r.cy()),16.0,1.8,look::accent(),0.0);
+            c.icon(icon,(r.cx(),r.cy()),16.0,1.8,look::accent(),0.0);
         }
         self.ov.draw(c, &mut f, Rect::new(0.0, 0.0, w, h), now);
         let win = Rect::new(0.0, 0.0, w, h);
@@ -448,6 +460,10 @@ impl Core {
             return None;
         }
         match pid {
+            crate::window_menu::PIN_ID => {
+                if pb == Button::Left && b == Button::Left { self.pin_pending = Some(false); }
+                return None;
+            }
             crate::window_menu::EYE_ID => {
                 if pb == Button::Left && b == Button::Left { self.privacy_pending = Some(false); }
                 return None;
@@ -505,7 +521,9 @@ impl Core {
     fn command(&mut self, tag: u32, choice: usize, now: u64) {
         let mut cx = self.cx();
         if tag == crate::window_menu::TAG {
-            if choice == crate::window_menu::PRIVACY {
+            if choice == crate::window_menu::PIN {
+                self.pin_pending = Some(!crate::window_menu::pinned(self.hwnd));
+            } else if choice == crate::window_menu::PRIVACY {
                 self.privacy_pending = Some(!crate::window_menu::hidden(self.hwnd));
             } else {
                 crate::window_menu::command(self.hwnd, choice, &mut cx);

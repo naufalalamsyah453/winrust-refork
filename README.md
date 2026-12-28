@@ -242,7 +242,7 @@ See the [full roadmap and manual test matrix](docs/full-replacement-roadmap.md) 
 
 ## Features
 
-**Window menus.** Right-click a standard title bar, a resize border or an empty area of the Firefox navigation toolbar to open the compact WinRust menu at the pointer. Firefox keeps control of text fields, tabs, buttons and web content. Hold Shift while right-clicking an external app to use its own menu. Capture privacy is unavailable for windows owned by other processes.
+**Window menus.** Right-click a standard title bar, a resize border or an empty area of the Firefox navigation toolbar to open the compact WinRust menu at the pointer. Firefox keeps control of text fields, tabs, buttons and web content. Hold Shift while right-clicking an external app to use its own menu. Choose **Always on top** here or from the taskbar icon menu to pin an individual window. A pin appears at the upper left. Use the same menu to unpin, or click the pin in a WinRust window. Capture privacy is unavailable for windows owned by other processes.
 
 **Window capture.** Right-click the title bar or resize border of a WinRust application. **Record this window** and **Screenshot this window** target only the selected window through Windows Graphics Capture or a window-rendered fallback. The usual screenshot destinations and recorder settings apply. System audio, if enabled, includes other apps. Stop with the recording control or Win+Shift+R. Moving the window keeps recording. Resizing, minimizing, closing or protecting it ends the recording.
 

@@ -255,6 +255,7 @@ unsafe fn bar_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
         WM_ERASEBKGND => return 1,
         WM_MOUSEACTIVATE => return MA_NOACTIVATE as LRESULT,
         winrust_ui::window::WM_TASKBAR_RESTORED => host_restore_ack(lp as HWND, wp),
+        WM_TIMER if wp == capture_menu::PIN_TIMER => capture_menu::pin_tick(hwnd),
         WM_TIMER if wp == window_motion::TIMER => window_motion::tick(hwnd),
         WM_TIMER if wp == window_motion::RESTORE_HANDOFF_TIMER => window_motion::handoff_tick(hwnd),
         WM_TIMER if wp == RESTORE_TIMER => restore_tick(hwnd),

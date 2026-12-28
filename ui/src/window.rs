@@ -756,6 +756,7 @@ impl Host {
     /// What the app asked of the window during a call, then the frame it needs.
     pub(crate) fn settle(&mut self) -> Vec<Deferred> {
         let mut later = Vec::new();
+        if let Some(on) = self.core.pin_pending.take() { later.push(Deferred::Pin(on)); }
         if let Some(hide) = self.core.privacy_pending.take() { later.push(Deferred::Privacy(hide)); }
         for r in self.core.take_host() {
             match r {
@@ -970,6 +971,7 @@ unsafe fn copydata_payload<'a>(cds: *const COPYDATASTRUCT) -> Option<(usize, &'a
 
 /// What must be done once the host is not borrowed: calls that send messages to the window itself.
 pub(crate) enum Deferred {
+    Pin(bool),
     Privacy(bool),
     Close,
     Act(Act),
@@ -1002,6 +1004,16 @@ fn run_deferred(hwnd: HWND, later: Vec<Deferred>) {
         // SAFETY: calls on our own window, made with no borrow of the host held (they send it messages).
         unsafe {
             match d {
+                Deferred::Pin(on) => {
+                    let ok = crate::window_menu::set_pinned(hwnd as isize, on);
+                    event(hwnd, |h| {
+                        if !ok {
+                            h.core.ov.show_toast("Windows could not change always on top".into(),None,16.0,anim::now_ms());
+                        }
+                        h.core.ask_redraw();
+                        None
+                    });
+                }
                 Deferred::Privacy(hide) => {
                     // Capture affinity is not a frame style change. A forced non-client
                     // recalculation can shift the visual by the invisible resize margin.
@@ -1369,7 +1381,8 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
             with(hwnd, |h| {
                 if h.restore_in_progress || unsafe { IsIconic(hwnd) != 0 } { return; }
                 if Some(h.frames) != before { return; } // WM_SIZE already presented
-                if !h.presentation_ready() || h.core.tiled != h.tile_decoration() {
+                if !h.presentation_ready() || h.core.tiled != h.tile_decoration()
+                    || (!h.core.app.popup() && h.core.pin_shown != crate::window_menu::pinned(hwnd as isize)) {
                     h.frame();
                 } else {
                     // Pure move/z-order: follow the client with no repaint.
@@ -1507,7 +1520,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
                 let mut point = POINT { x,y };
                 // SAFETY: the non-client message gives screen coordinates for this window.
                 unsafe { ScreenToClient(hwnd, &mut point); }
-                let items = crate::window_menu::items(crate::window_menu::excluded(hwnd as isize), unsafe { IsZoomed(hwnd) } != 0);
+                let items = crate::window_menu::items(crate::window_menu::excluded(hwnd as isize), unsafe { IsZoomed(hwnd) } != 0, crate::window_menu::pinned(hwnd as isize));
                 event(hwnd, |h| {
                     if !h.core.ov.modal() || h.core.ov.menu_open() {
                         let s = h.core.scale;

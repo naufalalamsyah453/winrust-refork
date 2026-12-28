@@ -1,14 +1,14 @@
 //! Frame actions for apps outside winrust-ui and for taskbar window groups.
 use super::*;
 use ui::{menu::Item,panel};
-use winrust_ui::window_menu::{excluded,EYE,SET_PRIVACY};
+use winrust_ui::window_menu::{excluded,EYE,SET_PRIVACY,pinned,set_pinned,pin_label,PIN_ICON};
 
 pub const OPEN_FRAME: u32 = WM_APP + 128;
 const CAMERA: &str = "M3 7h4l2-3h6l2 3h4v13H3zM16 13a4 4 0 1 1-8 0a4 4 0 1 1 8 0";
 const VIDEO: &str = "M3 6h12v12H3zM15 10l6-3v10l-6-3";
 const BOX_ICON: &str = "M4 5h16v14H4z";
 #[derive(Clone,Copy)]
-pub enum Action { Record, Shot, Privacy(bool) }
+pub enum Action { Record, Shot, Pin(bool), Privacy(bool) }
 
 unsafe fn own_frame(w: HWND) -> bool {
     !GetPropW(w,wide("WinRust.ClientFrame").as_ptr()).is_null()
@@ -26,6 +26,11 @@ pub unsafe fn actions(wins: &[HWND]) -> Vec<(Action,&'static str,&'static str)> 
             rows.push((Action::Privacy(hide),EYE,if hide {"Hide from capture and sharing"} else {"Allow capture and sharing"}));
         }
     }
+    for on in [true,false] {
+        if wins.iter().any(|&w| pinned(w as isize) != on) {
+            rows.push((Action::Pin(on),PIN_ICON,pin_label(on)));
+        }
+    }
     rows
 }
 
@@ -37,6 +42,11 @@ unsafe fn identity(w: HWND) -> (u32,u32) {
 unsafe fn run(w: HWND, action: Action) {
     if IsWindow(w)==0 { return; }
     match action {
+        Action::Pin(on) => {
+            if set_pinned(w as isize,on) && !own_frame(w) {
+                track_pin(w,on);
+            }
+        }
         Action::Privacy(hide) if own_frame(w) && excluded(w as isize) != hide => {
             let bar = BAR.load(Relaxed) as HWND;
             let key = wide(if hide {"WinRust.HideTarget"} else {"WinRust.AllowTarget"});
@@ -55,6 +65,7 @@ unsafe fn run(w: HWND, action: Action) {
 
 pub unsafe fn choose(wins: &[HWND], action: Action, anchor: panel::Anchor) {
     let targets: Vec<_> = wins.iter().copied().filter(|&w| IsWindow(w)!=0 && match action {
+        Action::Pin(on) => pinned(w as isize)!=on,
         Action::Privacy(hide) => own_frame(w) && excluded(w as isize)!=hide,
         _ => !excluded(w as isize),
     }).map(|w| (w,identity(w))).collect();
@@ -190,7 +201,7 @@ pub unsafe fn open(w: HWND, coords:isize) {
     if GetMonitorInfoW(MonitorFromPoint(pt,MONITOR_DEFAULTTONEAREST),&mut info)==0 { return; }
     let (m,work)=(info.rcMonitor,info.rcWork);
     let a=panel::Anchor{side:i18n::style::side(),button:(pt.x,pt.y,pt.x+1,pt.y+1),bar:(work.left,work.bottom,work.right,m.bottom),screen:(m.right-m.left,m.bottom-m.top),origin:(m.left,m.top)};
-    let mut items = winrust_ui::window_menu::items(excluded(w as isize),IsZoomed(w)!=0);
+    let mut items = winrust_ui::window_menu::items(excluded(w as isize),IsZoomed(w)!=0,pinned(w as isize));
     let style = GetWindowLongW(w,GWL_STYLE) as u32;
     for item in &mut items {
         if let Some(value) = item.value {
@@ -206,6 +217,7 @@ pub unsafe fn open(w: HWND, coords:isize) {
             if identity(w)!=id {return;}
             match value {
                 winrust_ui::window_menu::RECORD => run(w,Action::Record),
+                winrust_ui::window_menu::PIN => run(w,Action::Pin(!pinned(w as isize))),
                 winrust_ui::window_menu::SHOT => run(w,Action::Shot),
                 cmd if [SC_MINIMIZE,SC_MAXIMIZE,SC_RESTORE,SC_CLOSE].contains(&(cmd as u32)) => {
                     PostMessageW(w,WM_SYSCOMMAND,cmd,0);
@@ -317,4 +329,100 @@ fn frame_menu_opens_from_click_even_on_a_left_monitor() {
     assert_eq!(axis(1900,0,1920,410),1490);
     assert_eq!(axis(-10,-1920,0,410),-420);
     assert_eq!(axis(300,0,500,410),0);
+}
+
+// External apps draw their own captions. Keep their pin in a click-through
+// tool window, without changing their client area or taking focus.
+pub const PIN_TIMER: usize = 0x7071;
+thread_local! {
+    static PINS: std::cell::RefCell<Vec<Badge>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+struct Badge {
+    target: HWND,
+    owner: (u32,u32),
+    icon: HWND,
+    surface: ui::gfx::Surface,
+    last: Option<(i32,i32,u32)>,
+    pending: u8,
+}
+
+impl Drop for Badge {
+    fn drop(&mut self) {
+        // SAFETY: owned by the bar thread.
+        unsafe { DestroyWindow(self.icon); }
+    }
+}
+
+unsafe fn track_pin(w: HWND, on: bool) {
+    let bar = BAR.load(Relaxed) as HWND;
+    PINS.with(|pins| {
+        let mut pins = pins.borrow_mut();
+        pins.retain(|b| b.target != w);
+        if !on { return; }
+        let icon = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST | ui::gfx::window_ex_through(),
+            wide("STATIC").as_ptr(),null(),WS_POPUP,0,0,1,1,null_mut(),null_mut(),GetModuleHandleW(null()),null());
+        if icon.is_null() { return; }
+        ui::gfx::through(panel::whwnd(icon));
+        SetWindowDisplayAffinity(icon,WDA_EXCLUDEFROMCAPTURE);
+        pins.push(Badge { target:w, owner:identity(w), icon, surface:ui::gfx::Surface::composed(),
+            last:None, pending:20 });
+        SetTimer(bar,PIN_TIMER,50,None);
+    });
+    pin_tick(bar);
+}
+
+pub unsafe fn pin_tick(bar: HWND) {
+    PINS.with(|pins| {
+        let mut pins = pins.borrow_mut();
+        pins.retain_mut(|b| b.update());
+        if pins.is_empty() { KillTimer(bar,PIN_TIMER); }
+    });
+}
+
+impl Badge {
+    unsafe fn update(&mut self) -> bool {
+        let w = self.target;
+        if IsWindow(w)==0 || identity(w)!=self.owner { return false; }
+        // A cross-thread SetWindowPos can complete after the menu closes.
+        if !pinned(w as isize) {
+            self.pending = self.pending.saturating_sub(1);
+            return self.pending > 0;
+        }
+        self.pending = 0;
+        let (l,t,r,b) = ui::live::frame_of(w as isize);
+        let dpi = windows_sys::Win32::UI::HiDpi::GetDpiForWindow(w).max(1);
+        let scale = dpi as f32 / 96.0;
+        let size = (24.0*scale).round() as i32;
+        let x = l + (8.0*scale).round() as i32;
+        let y = t + (7.0*scale).round() as i32;
+        let center = POINT { x:x+size/2, y:y+size/2 };
+        if IsIconic(w)!=0 || IsWindowVisible(w)==0 || x+size>r || y+size>b
+            || GetAncestor(WindowFromPoint(center),GA_ROOT)!=w {
+            if self.last.take().is_some() { ShowWindow(self.icon,SW_HIDE); }
+            return true;
+        }
+        if !self.surface.is_current() { self.last = None; }
+        if self.last == Some((x,y,dpi)) {
+            if GetWindow(w,GW_HWNDPREV).is_null() {
+                SetWindowPos(self.icon,HWND_TOPMOST,0,0,0,0,SWP_NOACTIVATE|SWP_NOSIZE|SWP_NOMOVE);
+            }
+            return true;
+        }
+        if self.last.map(|v| v.2) != Some(dpi) {
+            let Ok(mut gfx) = Gfx::new(scale) else { return true; };
+            if gfx.paint(&mut self.surface,size,size,|c| {
+                c.fill(Rect::new(0.0,0.0,24.0,24.0),8.0,look::MENU_SOLID);
+                c.icon(PIN_ICON,(12.0,12.0),16.0,1.8,look::accent(),0.0);
+            }).is_err() { return true; }
+        }
+        if self.surface.present(panel::whwnd(self.icon),x,y,255) {
+            ui::gfx::commit();
+            if self.last.is_none() {
+                SetWindowPos(self.icon,HWND_TOPMOST,0,0,0,0,SWP_NOACTIVATE|SWP_SHOWWINDOW|SWP_NOSIZE|SWP_NOMOVE);
+            }
+            self.last = Some((x,y,dpi));
+        }
+        true
+    }
 }

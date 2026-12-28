@@ -27,11 +27,35 @@ pub(crate) fn clear(window: isize) {
     }
 }
 
-pub fn items(hidden: bool, maximized: bool) -> Vec<MenuItem> {
+pub const PIN: usize = 4;
+pub(crate) const PIN_ID: i32 = -5;
+pub const PIN_ICON: &str = "M7 3h10M9 3v7l-4 5h14l-4-5V3M12 15v6";
+
+pub fn pinned(window: isize) -> bool {
+    // SAFETY: read the current style, including changes made outside WinRust.
+    window != 0 && unsafe { GetWindowLongW(window as HWND, GWL_EXSTYLE) } as u32 & WS_EX_TOPMOST != 0
+}
+
+pub fn set_pinned(window: isize, on: bool) -> bool {
+    if window == 0 { return false; }
+    if pinned(window) == on { return true; }
+    // SAFETY: change only z-order, without activating or recalculating the frame.
+    unsafe {
+        SetWindowPos(window as HWND, if on { HWND_TOPMOST } else { HWND_NOTOPMOST },
+            0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_ASYNCWINDOWPOS) != 0
+    }
+}
+
+pub fn pin_label(on: bool) -> &'static str {
+    if on { "Always on top" } else { "Turn off always on top" }
+}
+
+pub fn items(hidden: bool, maximized: bool, pinned: bool) -> Vec<MenuItem> {
     vec![
         MenuItem::new("Record this window").value(RECORD).disabled(hidden),
         MenuItem::new("Screenshot this window").value(SHOT).disabled(hidden),
         MenuItem::new(if hidden { "Allow recording and screen sharing" } else { "Hide from recording and screen sharing" }).value(PRIVACY),
+        MenuItem::new(pin_label(!pinned)).value(PIN),
         MenuItem::sep(),
         MenuItem::new("Minimize").value(SC_MINIMIZE as usize),
         if maximized { MenuItem::new("Restore").value(SC_RESTORE as usize) }
@@ -77,7 +101,10 @@ pub(crate) fn command(window: isize, choice: usize, cx: &mut Cx) {
 #[test]
 fn protection_disables_both_capture_actions_but_can_be_undone() {
     for hidden in [true,false] {
-        let menu = items(hidden,false);
+        let menu = items(hidden,false,false);
+        assert_eq!(menu[3].value,Some(PIN));
+        assert_eq!(menu[3].text,"Always on top");
+        assert_eq!(items(hidden,true,true)[3].text,"Turn off always on top");
         assert_eq!(menu[0].disabled,hidden);
         assert_eq!(menu[1].disabled,hidden);
         assert!(!menu[2].disabled);

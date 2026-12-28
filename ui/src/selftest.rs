@@ -619,6 +619,15 @@ fn restore_ab(visual: bool, demo: Option<fn(&str) -> Box<dyn App>>) -> i32 {
                 ((r.left,r.top,r.right,r.bottom),client_origin(hwnd),client_size(hwnd))
             };
             let before = geometry();
+            let was_pinned = crate::window_menu::pinned(hwnd as isize);
+            for on in [!was_pinned,was_pinned] {
+                crate::window::event(hwnd, |h| { h.core.pin_pending = Some(on); None });
+                pump(100);
+                rep.check(crate::window_menu::pinned(hwnd as isize) == on && geometry() == before,
+                    &format!("{mode}: always on top changes z-order only"));
+                rep.check(with(hwnd,|h| h.core.hits().get(crate::window_menu::PIN_ID).is_some()) == Some(on),
+                    &format!("{mode}: pin follows always on top"));
+            }
             for hide in [true,false,true,false] {
                 crate::window::event(hwnd, |h| { h.core.privacy_pending = Some(hide); None });
                 let immediate = geometry();
