@@ -57,6 +57,7 @@
 | v0.8.47 | Several files can be picked again: the picker waits for the dialog's file view before deciding. After a choice the original dialog stays out of sight until it closes (it only returns when it asks something, such as replacing a file). |
 | v0.8.48 | Settings → About has a row that opens Windows Security's own exclusions page, so you can add one yourself. WinRust never adds, reads or changes an exclusion itself. |
 | v0.8.49 | Fixed that row: the click did nothing (its link scheme was not allow-listed). Reworded it around WinRust specifically, and it now names the exact folder to add. |
+| v0.8.70 | WinRust Dialog media thumbnails and adjustable item sizes in Dialog and Explorer. |
 | v0.8.69 | Return focus to the requesting window after Open, Save As and folder selection. |
 | v0.8.68 | Fix: with the WinRust file picker turned on, Firefox showed the WinRust "Save as" picker twice after Save. The picker's COM server could not return the chosen file as a shell item while it did not exist yet, so Firefox treated the dialog as failed and fell back to its own dialog, which the bar replaced with a second WinRust picker. |
 | v0.8.67 | Settings → Keyboard & mouse: cursor scheme drop-down (bundled Bibata Modern Ice Regular, Large and Extra Large, plus Windows Default and every built-in Windows scheme) and a cursor size slider (32–256 px in 16-pixel steps). |
@@ -78,6 +79,11 @@
 | v0.8.55 | Start menu animation option (Zoom / Slide up from the bottom and back down). Minimize / restore animation now draws the window itself (`PrintWindow`), so windows lying on top of it no longer get frozen into the shrinking picture. |
 | v0.8.54 | The version the bar's panel and Settings show is now the newer of the updater's `version.txt` and the build itself: installing a release by hand no longer leaves the old number on screen. |
 | Next | Desktop checks of the COM file picker (events, customization), P3 and wider picker compatibility. Third-party notifications remain deferred. |
+
+### Changes in v0.8.70
+
+- WinRust Dialog previews images and videos on the visible page. Files without a supported thumbnail provider retain their icons.
+- Resize grid tiles and list rows in WinRust Dialog and Explorer from 75% to 200% with the slider, Ctrl + wheel or Ctrl + plus/minus. Ctrl + 0 resets the size.
 
 ### Changes in v0.8.69
 
