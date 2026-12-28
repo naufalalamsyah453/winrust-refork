@@ -629,6 +629,7 @@ fn restore_ab(visual: bool, demo: Option<fn(&str) -> Box<dyn App>>) -> i32 {
                     &format!("{mode}: pin follows always on top"));
             }
             for hide in [true,false,true,false] {
+                let rebuilds = with(hwnd, |h| h.restore_rebuilds).unwrap_or_default();
                 crate::window::event(hwnd, |h| { h.core.privacy_pending = Some(hide); None });
                 let immediate = geometry();
                 pump(100);
@@ -642,13 +643,22 @@ fn restore_ab(visual: bool, demo: Option<fn(&str) -> Box<dyn App>>) -> i32 {
                 }
                 rep.check(crate::window_menu::hidden(hwnd as isize)==hide,
                     &format!("{mode}: privacy state follows toggle"));
+                rep.check(with(hwnd, |h| h.restore_rebuilds) == Some(rebuilds + u32::from(composed)),
+                    &format!("{mode}: privacy transition rebuilds the composition target once"));
                 if visual && !hide {
+                    // Sampling a protected window is intentionally impossible. Sample
+                    // both sides immediately after allowing capture, before any move.
+                    unsafe { windows_sys::Win32::Graphics::Dwm::DwmFlush(); }
                     let (_, (x,y), (w,h)) = before;
-                    let mut edge = Surface::new();
-                    let ok = edge.grab(x+w-3,y+h/2,1,1);
-                    let px = edge.pixels().first().copied().unwrap_or(0);
-                    rep.check(ok && ((px>>8 & 255) as i32-180).abs()<12,
-                        &format!("{mode}: right edge painted after allowing capture"));
+                    for (side, start) in [("left", x+2), ("right", x+w-18)] {
+                        let mut edge = Surface::new();
+                        let ok = edge.grab(start,y+h/2,16,1);
+                        let aligned = ok && edge.pixels().len() >= 16 && edge.pixels()[..16].iter().all(|&px| {
+                            let channel = |shift: u32| ((px >> shift) & 255) as i32;
+                            (channel(16)-32).abs()<12 && (channel(8)-180).abs()<12 && (channel(0)-100).abs()<12
+                        });
+                        rep.check(aligned,&format!("{mode}: {side} edge painted after allowing capture"));
+                    }
                 }
             }
         }

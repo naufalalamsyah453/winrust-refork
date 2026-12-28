@@ -1019,14 +1019,20 @@ fn run_deferred(hwnd: HWND, later: Vec<Deferred>) {
                     // recalculation can shift the visual by the invisible resize margin.
                     let ok = crate::window_menu::apply(hwnd as isize, hide);
                     if ok {
-                        gfx::invalidate_presentation(whwnd(hwnd));
                         if let Some(shadow) = with(hwnd, |h| h.shadow).filter(|s| !s.is_null()) {
                             SetWindowDisplayAffinity(shadow, if hide { WDA_EXCLUDEFROMCAPTURE } else { WDA_NONE });
-                            gfx::invalidate_presentation(whwnd(shadow));
+                            // Recreate the shadow target alongside the client. Its surface
+                            // can be reused, but its cached placement cannot.
+                            gfx::forget_window(whwnd(shadow));
                         }
                     }
                     event(hwnd, |h| {
-                        if !ok {
+                        if ok && h.composed {
+                            // SetContent on the previous target preserves its old client
+                            // origin. Use the restore path to recreate the target, root
+                            // visual and backing surface together without moving the HWND.
+                            h.restore_rebuild = true;
+                        } else if !ok {
                             h.core.ov.show_toast("Windows could not change capture protection".into(),None,16.0,anim::now_ms());
                         }
                         h.core.ask_redraw();

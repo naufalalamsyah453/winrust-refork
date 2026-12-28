@@ -341,19 +341,6 @@ pub fn through(hwnd: HWND) {
     }
 }
 
-/// A change of capture affinity can invalidate DWM's presentation without changing
-/// the surface or the HWND. Reassert the content and shadow placement on the next
-/// commit, keeping the current visual tree alive until both are ready.
-pub(crate) fn invalidate_presentation(hwnd: HWND) {
-    if let Some(d) = current_dev()
-        && let Ok(mut targets) = d.targets.try_borrow_mut()
-        && let Some(target) = targets.get_mut(&(hwnd.0 as isize))
-    {
-        target.content = 0;
-        target.rect = (i32::MIN, 0, 0, 0);
-    }
-}
-
 /// A window of ours is being destroyed: its DirectComposition target (with its visual) and its click region are let go. The
 /// cache is keyed by the handle value, which the system hands out again, so an entry left behind would be found by the next
 /// window with that value, which would then show another window's visual. Call it from `WM_DESTROY` (or after `DestroyWindow`).
