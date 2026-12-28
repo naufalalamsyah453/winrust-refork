@@ -739,12 +739,12 @@ impl Host {
     /// Paints the frame and the control (the clock of the recording, the meter) and puts them where they belong.
     fn rec_tick(&mut self, t: u64) {
         let Some(r) = &mut self.rec else { return };
-        let target = r.recorder.as_ref().and_then(|rec| rec.window);
+        let window_target = r.recorder.as_ref().and_then(|rec| rec.window);
         if r.recorder.as_ref().is_some_and(rec::Recorder::finished) {
             unsafe { self.stop_rec() };
             return;
         }
-        if let Some(hwnd) = target {
+        if let Some(hwnd) = window_target {
             let (l,t,right,b) = ui::live::frame_of(hwnd);
             if unsafe { IsWindow(hwnd as HWND) == 0 || IsIconic(hwnd as HWND) != 0 || IsWindowVisible(hwnd as HWND) == 0 }
                 || winrust_ui::window_menu::excluded(hwnd)
@@ -774,7 +774,7 @@ impl Host {
             down: r.down,
             since: r.since,
             leaving: r.leaving,
-            window: target.is_some(),
+            window: window_target.is_some(),
             full: r.area == m.rect,
         };
         // the frame: the recorded area and a margin, kept to the monitor
