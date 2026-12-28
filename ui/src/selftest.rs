@@ -628,11 +628,14 @@ fn restore_ab(visual: bool, demo: Option<fn(&str) -> Box<dyn App>>) -> i32 {
                 rep.check(with(hwnd,|h| h.core.hits().get(crate::window_menu::PIN_ID).is_some()) == Some(on),
                     &format!("{mode}: pin follows always on top"));
             }
+            let pinned_before = crate::window_menu::pinned(hwnd as isize);
             for hide in [true,false,true,false] {
                 let rebuilds = with(hwnd, |h| h.restore_rebuilds).unwrap_or_default();
                 crate::window::event(hwnd, |h| { h.core.privacy_pending = Some(hide); None });
                 let immediate = geometry();
                 pump(100);
+                rep.check(crate::window_menu::pinned(hwnd as isize) == pinned_before,
+                    &format!("{mode}: privacy placement preserves topmost state"));
                 rep.check(immediate == before && geometry() == before,
                     &format!("{mode}: privacy toggle preserves outer bounds and client origin and size"));
                 rep.check(with(hwnd,|h| h.presentation_ready()) == Some(true),

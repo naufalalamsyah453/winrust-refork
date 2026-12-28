@@ -218,6 +218,7 @@ pub(crate) struct Host {
     popup_epoch: usize,
     // A minimized DComp host may retain a stale compositor target. Rebuild once
     // after the next restore, not on every focus change or repaint.
+    privacy_reposition: bool,
     restore_rebuild: bool,
     restore_in_progress: bool,
     pub(crate) restore_rebuilds: u32,
@@ -999,6 +1000,40 @@ fn apply_size(hwnd: HWND, w: i32, h: i32) {
     }
 }
 
+// After an affinity change DWM can display the client at the outer left
+// edge even though ClientToScreen still reports the correct inset. Replacing
+// the visual alone did not help on 0.8.75. Give Windows a real move and
+// return before the next paint, keeping the shadow at its original location.
+fn refresh_privacy_placement(hwnd: HWND) {
+    if with(hwnd, |h| h.composed && !h.core.app.popup() && h.stand == Stand::Normal
+        && !h.restore_in_progress && !h.privacy_reposition && !h.tile_decoration()
+        && h.vertical_resize.is_none() && h.resize_tiled.is_none()) != Some(true) {
+        return;
+    }
+    // SAFETY: our live top-level window on its owner thread. No Host borrow
+    // spans either synchronous move. Stay on the same monitor and DPI.
+    unsafe {
+        let mut r: RECT = std::mem::zeroed();
+        if IsWindowVisible(hwnd) == 0 || IsIconic(hwnd) != 0 || IsZoomed(hwnd) != 0
+            || GetWindowRect(hwnd, &mut r) == 0 || client_origin(hwnd).0 <= r.left {
+            return;
+        }
+        let monitor = MonitorFromRect(&r, MONITOR_DEFAULTTONEAREST);
+        let Some(step) = [1, -1].into_iter().find(|&dx| {
+            let next = RECT { left: r.left + dx, right: r.right + dx, ..r };
+            MonitorFromRect(&next, MONITOR_DEFAULTTONEAREST) == monitor
+        }) else { return };
+        let flags = SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_NOACTIVATE
+            | SWP_NOREDRAW | SWP_NOSENDCHANGING;
+        with(hwnd, |h| h.privacy_reposition = true);
+        if SetWindowPos(hwnd, null_mut(), r.left + step, r.top, 0, 0, flags) != 0
+            && SetWindowPos(hwnd, null_mut(), r.left, r.top, 0, 0, flags) == 0 {
+            SetWindowPos(hwnd, null_mut(), r.left, r.top, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+        }
+        with(hwnd, |h| h.privacy_reposition = false);
+    }
+}
+
 fn run_deferred(hwnd: HWND, later: Vec<Deferred>) {
     for d in later {
         // SAFETY: calls on our own window, made with no borrow of the host held (they send it messages).
@@ -1025,12 +1060,13 @@ fn run_deferred(hwnd: HWND, later: Vec<Deferred>) {
                             // can be reused, but its cached placement cannot.
                             gfx::forget_window(whwnd(shadow));
                         }
+                        refresh_privacy_placement(hwnd);
                     }
                     event(hwnd, |h| {
                         if ok && h.composed {
                             // SetContent on the previous target preserves its old client
                             // origin. Use the restore path to recreate the target, root
-                            // visual and backing surface together without moving the HWND.
+                            // visual and backing surface together at the original bounds.
                             h.restore_rebuild = true;
                         } else if !ok {
                             h.core.ov.show_toast("Windows could not change capture protection".into(),None,16.0,anim::now_ms());
@@ -1379,6 +1415,9 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
             return 0;
         }
         WM_WINDOWPOSCHANGED => {
+            if with(hwnd, |h| h.privacy_reposition) == Some(true) {
+                return unsafe { DefWindowProcW(hwnd, msg, wp, lp) };
+            }
             // DefWindowProc synchronously sends WM_SIZE/WM_MOVE. Let WM_SIZE
             // paint the new client first; querying presentation_ready before
             // this point would hide the shadow on every pixel of a live resize.
@@ -2021,6 +2060,7 @@ pub(crate) fn create(app: Box<dyn App>, o: &Options, composed: bool, at: Option<
             presentation_blocked: false,
             popup_buttons: popup_mouse(),
             popup_epoch: 0,
+            privacy_reposition: false,
             restore_rebuild: false,
             restore_in_progress: false,
             restore_rebuilds: 0,
