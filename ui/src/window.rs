@@ -1056,31 +1056,19 @@ fn run_deferred(hwnd: HWND, later: Vec<Deferred>) {
                     if ok {
                         if let Some(shadow) = with(hwnd, |h| h.shadow).filter(|s| !s.is_null()) {
                             SetWindowDisplayAffinity(shadow, if hide { WDA_EXCLUDEFROMCAPTURE } else { WDA_NONE });
-                            // Recreate the shadow target alongside the client. Its surface
-                            // can be reused, but its cached placement cannot.
-                            gfx::forget_window(whwnd(shadow));
                         }
+                        // Keep the live client and shadow attached throughout the move.
+                        // The restore path hides the shadow and drops the current frame,
+                        // exposing the desktop until a replacement has been committed.
                         refresh_privacy_placement(hwnd);
                     }
                     event(hwnd, |h| {
-                        if ok && h.composed {
-                            // SetContent on the previous target preserves its old client
-                            // origin. Use the restore path to recreate the target, root
-                            // visual and backing surface together at the original bounds.
-                            h.restore_rebuild = true;
-                        } else if !ok {
+                        if !ok {
                             h.core.ov.show_toast("Windows could not change capture protection".into(),None,16.0,anim::now_ms());
                         }
                         h.core.ask_redraw();
                         None
                     });
-                    // Rebind once after DWM has processed the change. The existing
-                    // one-shot timer coalesces toggles and is cancelled on live resize.
-                    if ok && IsWindowVisible(hwnd) != 0 && IsIconic(hwnd) == 0
-                        && with(hwnd, |h| h.composed && h.vertical_resize.is_none() && h.resize_tiled.is_none()) == Some(true)
-                    {
-                        SetTimer(hwnd, T_RESHOW, 40, None);
-                    }
                 }
                 Deferred::Stand(s) => apply_stand(hwnd, s),
                 Deferred::Size(w, h) => apply_size(hwnd, w, h),

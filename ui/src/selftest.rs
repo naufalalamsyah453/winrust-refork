@@ -633,6 +633,8 @@ fn restore_ab(visual: bool, demo: Option<fn(&str) -> Box<dyn App>>) -> i32 {
                 let rebuilds = with(hwnd, |h| h.restore_rebuilds).unwrap_or_default();
                 crate::window::event(hwnd, |h| { h.core.privacy_pending = Some(hide); None });
                 let immediate = geometry();
+                rep.check(with(hwnd, |h| h.presentation_ready() && h.restore_rebuilds == rebuilds) == Some(true),
+                    &format!("{mode}: privacy change keeps the current presentation alive"));
                 pump(100);
                 rep.check(crate::window_menu::pinned(hwnd as isize) == pinned_before,
                     &format!("{mode}: privacy placement preserves topmost state"));
@@ -646,8 +648,8 @@ fn restore_ab(visual: bool, demo: Option<fn(&str) -> Box<dyn App>>) -> i32 {
                 }
                 rep.check(crate::window_menu::hidden(hwnd as isize)==hide,
                     &format!("{mode}: privacy state follows toggle"));
-                rep.check(with(hwnd, |h| h.restore_rebuilds) == Some(rebuilds + u32::from(composed)),
-                    &format!("{mode}: privacy transition rebuilds the composition target once"));
+                rep.check(with(hwnd, |h| h.restore_rebuilds) == Some(rebuilds),
+                    &format!("{mode}: privacy change avoids delayed restore rebuilds"));
                 if visual && !hide {
                     // Sampling a protected window is intentionally impossible. Sample
                     // both sides immediately after allowing capture, before any move.
