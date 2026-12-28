@@ -611,6 +611,38 @@ fn restore_ab(visual: bool, demo: Option<fn(&str) -> Box<dyn App>>) -> i32 {
         let initial_ready=unsafe { crate::window::show_initial(hwnd, SW_SHOWNOACTIVATE) };
         rep.check(initial_ready, &format!("{mode}: initial show committed"));
         check(&mut rep, "show", n);
+        // Exercise the same deferred path as the caption menu and eye button.
+        // Check synchronously and after DWM settles, without moving the window.
+        if demo.is_none() {
+            let geometry = || {
+                let r = window_rect(hwnd);
+                ((r.left,r.top,r.right,r.bottom),client_origin(hwnd),client_size(hwnd))
+            };
+            let before = geometry();
+            for hide in [true,false,true,false] {
+                crate::window::event(hwnd, |h| { h.core.privacy_pending = Some(hide); None });
+                let immediate = geometry();
+                pump(100);
+                rep.check(immediate == before && geometry() == before,
+                    &format!("{mode}: privacy toggle preserves outer bounds and client origin and size"));
+                rep.check(with(hwnd,|h| h.presentation_ready()) == Some(true),
+                    &format!("{mode}: privacy toggle keeps backing store aligned"));
+                if hide && !crate::window_menu::hidden(hwnd as isize) {
+                    println!("SKIP {mode}: display affinity unavailable");
+                    break;
+                }
+                rep.check(crate::window_menu::hidden(hwnd as isize)==hide,
+                    &format!("{mode}: privacy state follows toggle"));
+                if visual && !hide {
+                    let (_, (x,y), (w,h)) = before;
+                    let mut edge = Surface::new();
+                    let ok = edge.grab(x+w-3,y+h/2,1,1);
+                    let px = edge.pixels().first().copied().unwrap_or(0);
+                    rep.check(ok && ((px>>8 & 255) as i32-180).abs()<12,
+                        &format!("{mode}: right edge painted after allowing capture"));
+                }
+            }
+        }
         // Native resize modal sequence: move the top edge in small increments
         // and return it. The backing store must follow the actual viewport on
         // every synchronous WM_SIZE, not only after the deferred restore timer.

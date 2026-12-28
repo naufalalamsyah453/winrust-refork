@@ -1003,21 +1003,30 @@ fn run_deferred(hwnd: HWND, later: Vec<Deferred>) {
         unsafe {
             match d {
                 Deferred::Privacy(hide) => {
-                    // Affinity can synchronously recalculate the non-client frame. Keep the host
-                    // available to WM_NCCALCSIZE and repaint both composition surfaces together.
+                    // Capture affinity is not a frame style change. A forced non-client
+                    // recalculation can shift the visual by the invisible resize margin.
                     let ok = crate::window_menu::apply(hwnd as isize, hide);
                     if ok {
+                        gfx::invalidate_presentation(whwnd(hwnd));
                         if let Some(shadow) = with(hwnd, |h| h.shadow).filter(|s| !s.is_null()) {
-                            SetWindowDisplayAffinity(shadow,if hide { WDA_EXCLUDEFROMCAPTURE } else { WDA_NONE });
+                            SetWindowDisplayAffinity(shadow, if hide { WDA_EXCLUDEFROMCAPTURE } else { WDA_NONE });
+                            gfx::invalidate_presentation(whwnd(shadow));
                         }
-                        SetWindowPos(hwnd,null_mut(),0,0,0,0,SWP_FRAMECHANGED|SWP_NOMOVE|SWP_NOSIZE|SWP_NOZORDER|SWP_NOACTIVATE);
                     }
-                    event(hwnd,|h| {
-                        if !ok { h.core.ov.show_toast("Windows could not change capture protection".into(),None,16.0,anim::now_ms()); }
-                        h.shadow_key = (0,0,0,0,0);
+                    event(hwnd, |h| {
+                        if !ok {
+                            h.core.ov.show_toast("Windows could not change capture protection".into(),None,16.0,anim::now_ms());
+                        }
                         h.core.ask_redraw();
                         None
                     });
+                    // Rebind once after DWM has processed the change. The existing
+                    // one-shot timer coalesces toggles and is cancelled on live resize.
+                    if ok && IsWindowVisible(hwnd) != 0 && IsIconic(hwnd) == 0
+                        && with(hwnd, |h| h.composed && h.vertical_resize.is_none() && h.resize_tiled.is_none()) == Some(true)
+                    {
+                        SetTimer(hwnd, T_RESHOW, 40, None);
+                    }
                 }
                 Deferred::Stand(s) => apply_stand(hwnd, s),
                 Deferred::Size(w, h) => apply_size(hwnd, w, h),
