@@ -482,7 +482,11 @@ impl Core {
 
     fn command(&mut self, tag: u32, choice: usize, now: u64) {
         let mut cx = self.cx();
-        self.app.command(tag, choice, &mut cx);
+        if tag == crate::window_menu::TAG {
+            crate::window_menu::command(self.hwnd, choice, &mut cx);
+        } else {
+            self.app.command(tag, choice, &mut cx);
+        }
         self.finish(cx, now);
     }
 

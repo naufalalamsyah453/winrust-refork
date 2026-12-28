@@ -1432,6 +1432,27 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
         }
         // the maximize button belongs to Windows' hit test, so its press and release arrive as non-client messages; the system's
         // own handling would draw its old button and run a modal loop, so both are ours
+        WM_NCRBUTTONDOWN | WM_NCRBUTTONUP
+            if matches!(wp as u32, HTCAPTION | HTBORDER | HTLEFT | HTRIGHT | HTTOP | HTBOTTOM | HTTOPLEFT | HTTOPRIGHT | HTBOTTOMLEFT | HTBOTTOMRIGHT)
+                && unsafe { GetWindowLongW(hwnd,GWL_STYLE) } as u32 & WS_POPUP == 0 => {
+            if msg == WM_NCRBUTTONUP {
+                let (x,y) = xy(lp);
+                let mut point = POINT { x,y };
+                // SAFETY: the non-client message gives screen coordinates for this window.
+                unsafe { ScreenToClient(hwnd, &mut point); }
+                let items = crate::window_menu::items(crate::window_menu::excluded(hwnd as isize), unsafe { IsZoomed(hwnd) } != 0);
+                event(hwnd, |h| {
+                    if !h.core.ov.modal() || h.core.ov.menu_open() {
+                        let s = h.core.scale;
+                        let at = Rect::new((point.x as f32/s).max(0.0),(point.y as f32/s).max(0.0),1.0,1.0);
+                        h.core.ov.open_menu(crate::window_menu::TAG,items,at,now);
+                        h.core.ask_redraw();
+                    }
+                    None
+                });
+            }
+            return 0;
+        }
         WM_NCLBUTTONDOWN if wp as u32 == HTTOP || wp as u32 == HTBOTTOM => {
             let (_, y) = xy(lp);
             if start_vertical_resize(hwnd, wp as u32 == HTTOP, y) {
@@ -1715,6 +1736,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
             finish_vertical_resize(hwnd, false);
             // SAFETY: the marker belongs to this window.
             unsafe {
+                crate::window_menu::clear(hwnd as isize);
                 RemovePropW(hwnd, wide("WinRust.ClientFrame").as_ptr());
                 RemovePropW(hwnd, wide(RESTORE_CAP).as_ptr());
             }

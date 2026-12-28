@@ -52,6 +52,7 @@ unsafe fn listed(minimized: bool) -> Vec<Found> {
     unsafe extern "system" fn each(h: HWND, lp: LPARAM) -> i32 {
         let ctx = &mut *(lp as *mut Ctx);
         let out = &mut ctx.out;
+        if winrust_ui::window_menu::excluded(h as isize) { return 1; }
         let iconic = IsIconic(h) != 0;
         if IsWindowVisible(h) == 0 || (iconic && !ctx.minimized) {
             return 1;
@@ -199,6 +200,7 @@ unsafe extern "system" {
 /// answer within 100 ms (a hung program would hold `PrintWindow`), is minimized, or gives a picture with nothing in it (some
 /// programs that draw on the GPU). Run it on a thread of its own: a slow window must not hold the picker.
 pub(super) unsafe fn print_window(hwnd: isize) -> Option<(Vec<u32>, i32, i32)> {
+    if winrust_ui::window_menu::excluded(hwnd) { return None; }
     let win = hwnd as HWND;
     if IsWindow(win) == 0 || IsIconic(win) != 0 {
         return None;

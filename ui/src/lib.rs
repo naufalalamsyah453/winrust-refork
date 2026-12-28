@@ -6,6 +6,7 @@ pub mod frame;
 pub mod core;
 pub mod dblclick;
 pub mod window;
+pub mod window_menu;
 mod return_focus;
 pub use return_focus::ReturnFocus;
 pub mod dnd;

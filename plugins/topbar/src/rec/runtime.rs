@@ -128,14 +128,38 @@ fn scale_frame(src: &[u8], from: (u32, u32), dst: &mut [u8], to: (u32, u32)) {
     }
 }
 
+/// Copy a single WGC frame. A covered window still yields its own pixels.
+pub fn window_shot(hwnd: isize) -> Result<(Vec<u32>,i32,i32),String> {
+    // SAFETY: this dedicated thread owns COM, the session and its pixel buffer.
+    unsafe {
+        CoInitializeEx(None,COINIT_MULTITHREADED).ok().map_err(|e| e.to_string())?;
+        let _com = Com;
+        let capture = Capture::window(hwnd)?;
+        let (w,h) = capture.dimensions();
+        let mut pixels = vec![0u8; w as usize*h as usize*4];
+        let start = Instant::now();
+        while !capture.update(&mut pixels)? {
+            if start.elapsed() > Duration::from_secs(2) { return Err("Window did not deliver a frame".into()); }
+            thread::sleep(Duration::from_millis(10));
+        }
+        let px = pixels.chunks_exact(4).map(|p| u32::from_le_bytes([p[0],p[1],p[2],255])).collect();
+        Ok((px,w as i32,h as i32))
+    }
+}
+
 unsafe fn run_inner(options: &RecOptions, size: (u32, u32), stop: &AtomicBool, level: Arc<AtomicU32>, ready: &mut Option<SyncSender<Result<Instant, String>>>) -> Result<RecStats, String> {
     let fps = i64::from(options.fps);
-    let output = super::output_size(size, options.resolution);
+    let capture = match options.window {
+        Some(hwnd) => Capture::window(hwnd)?,
+        None => Capture::new(options.area, size.0, size.1)?,
+    };
+    let size = capture.dimensions();
+    let output = super::output_size((size.0 & !1,size.1 & !1), options.resolution);
     let len = |s: (u32, u32)| (s.0 as usize).checked_mul(s.1 as usize).and_then(|v| v.checked_mul(4)).ok_or("Recording area is too large");
     let mut pixels = vec![0u8; len(output)?];
     let mut native = if output != size { Some(vec![0u8; len(size)?]) } else { None };
     // Declared in the order they are released backwards: encoder first (finalized), then the capture and its D3D device.
-    let capture = Capture::new(options.area, size.0, size.1)?;
+
     let mut writer = Writer::new(&options.out, output.0, output.1, options.fps, options.mic || options.internal, options.bitrate, Some(&capture.device))?;
     let mut grab = |p: &mut [u8]| -> Result<bool, String> {
         if let Some(n) = &mut native {
@@ -152,7 +176,13 @@ unsafe fn run_inner(options: &RecOptions, size: (u32, u32), stop: &AtomicBool, l
         let system = if options.internal { Some(Mic::start(Arc::new(AtomicU32::new(0)), true).map_err(|e| format!("Cannot capture system audio: {e}"))?) } else { None };
         // the first picture before the clock starts, so the file does not open on a black frame
         let wait = Instant::now();
-        while !grab(&mut pixels)? && wait.elapsed() < Duration::from_millis(1000) { thread::sleep(Duration::from_millis(10)); }
+        while !grab(&mut pixels)? {
+            if wait.elapsed() >= Duration::from_secs(1) {
+                if options.window.is_some() { return Err("Window did not deliver a frame".into()); }
+                break;
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
         let (mut counter, mut frequency) = (0, 0);
         QueryPerformanceFrequency(&mut frequency).map_err(|e| e.to_string())?;
         QueryPerformanceCounter(&mut counter).map_err(|e| e.to_string())?;

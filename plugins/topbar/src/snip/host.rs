@@ -618,11 +618,47 @@ impl Host {
         // the picker (Esc included). It stays up, locked, until the recording is there; Esc throws the start away.
         p.snip.counting = true;
         p.snip.dirty = true;
+        self.launch_rec(area,m,opts,thumb,None);
+    }
+
+    pub(super) unsafe fn capture_window(&mut self, hwnd: isize, record: bool) {
+        let kind = if record { Kind::Rec } else { Kind::Shot };
+        if !can_open(kind,self.starting.is_some(),self.count.is_some(),self.pick.is_some(),self.rec.is_some()) {
+            if record { outcome(Outcome::RecFailed("Finish the current capture first".into())); }
+            return;
+        }
+        let mut opts = load_opts();
+        opts.kind = kind;
+        opts.mode = Mode::Window;
+        if !record {
+            thread::spawn(move || unsafe {
+                // Allow the menu dismissal to reach the compositor before requesting a frame.
+                thread::sleep(Duration::from_millis(140));
+                let _ = DwmFlush();
+                match rec::window_shot(hwnd) {
+                    Ok((px,w,h)) if !winrust_ui::window_menu::excluded(hwnd) => deliver_now(px,(w,h),opts,false),
+                    _ => outcome(Outcome::ShotFailed),
+                }
+            });
+            return;
+        }
+        let (l,t,r,b) = ui::live::frame_of(hwnd);
+        let area = IRect::new(l,t,r,b);
+        let mons = monitors();
+        if mons.is_empty() || area.w() < 2 || area.h() < 2 {
+            return outcome(Outcome::RecFailed("Window unavailable".into()));
+        }
+        let m = mons[model::mon_at(&mons,((l+r)/2,(t+b)/2))];
+        self.launch_rec(area,m,opts,None,Some(hwnd));
+    }
+
+    unsafe fn launch_rec(&mut self, area: IRect, m: Mon, opts: Opts, thumb: Option<String>, window: Option<isize>) {
         let cancelled = std::sync::Arc::new(AtomicBool::new(false));
         self.starting = Some(cancelled.clone());
-        let options = rec::RecOptions { area: (area.l, area.t, area.r, area.b), mic: opts.mic, internal: opts.internal, resolution: opts.resolution, bitrate: opts.bitrate, out: rec::default_path(), fps: 30 };
+        let options = rec::RecOptions { window, area: (area.l, area.t, area.r, area.b), mic: opts.mic, internal: opts.internal, resolution: opts.resolution, bitrate: opts.bitrate, out: rec::default_path(), fps: 30 };
         let out = options.out.clone();
         let spawned = thread::Builder::new().name("rec-start".into()).spawn(move || {
+            if options.window.is_some() { thread::sleep(Duration::from_millis(140)); }
             let recorder = rec::Recorder::start(options);
             send(Cmd::Run(Box::new(move |h| unsafe { h.rec_started(recorder, out, cancelled, (area, m, opts.mic, opts.rec_notify), thumb) })));
         });
@@ -703,6 +739,25 @@ impl Host {
     /// Paints the frame and the control (the clock of the recording, the meter) and puts them where they belong.
     fn rec_tick(&mut self, t: u64) {
         let Some(r) = &mut self.rec else { return };
+        let target = r.recorder.as_ref().and_then(|rec| rec.window);
+        if r.recorder.as_ref().is_some_and(rec::Recorder::finished) {
+            unsafe { self.stop_rec() };
+            return;
+        }
+        if let Some(hwnd) = target {
+            let (l,t,right,b) = ui::live::frame_of(hwnd);
+            if unsafe { IsWindow(hwnd as HWND) == 0 || IsIconic(hwnd as HWND) != 0 || IsWindowVisible(hwnd as HWND) == 0 }
+                || winrust_ui::window_menu::excluded(hwnd)
+                || right-l != r.area.w() || b-t != r.area.h() {
+                unsafe { self.stop_rec() };
+                return;
+            }
+            r.area = IRect::new(l,t,right,b);
+            if r.area.intersect(r.mon.rect).is_none() {
+                let mons = unsafe { monitors() };
+                if !mons.is_empty() { r.mon = mons[model::mon_at(&mons,((l+right)/2,(t+b)/2))]; }
+            }
+        }
         let (m, k) = (r.mon, r.mon.scale);
         let text = rec_time().unwrap_or_else(|| r.last.clone());
         r.last.clone_from(&text);
@@ -719,7 +774,7 @@ impl Host {
             down: r.down,
             since: r.since,
             leaving: r.leaving,
-            window: false,
+            window: target.is_some(),
             full: r.area == m.rect,
         };
         // the frame: the recorded area and a margin, kept to the monitor

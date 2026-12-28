@@ -77,6 +77,29 @@ impl Capture {
             if i64::from(left) + i64::from(width) > i64::from(size.Width) || i64::from(top) + i64::from(height) > i64::from(size.Height) {
                 return Err("Recording area is larger than the captured monitor".into());
             }
+            Self::session(item, (rect.left,rect.top), left, top, width, height)
+        }
+    }
+
+    // A window target must never fall back to copying the desktop behind it.
+    pub unsafe fn window(hwnd: isize) -> Result<Self, String> {
+        unsafe {
+            if winrust_ui::window_menu::excluded(hwnd) { return Err("Capture disabled for this window".into()); }
+            let interop: IGraphicsCaptureItemInterop = factory::<GraphicsCaptureItem, IGraphicsCaptureItemInterop>().map_err(err("Capture interop"))?;
+            let item: GraphicsCaptureItem = interop.CreateForWindow(windows::Win32::Foundation::HWND(hwnd as _)).map_err(err("Window capture"))?;
+            let size = item.Size().map_err(err("Window size"))?;
+            if size.Width < 2 || size.Height < 2 || i64::from(size.Width)*i64::from(size.Height) > 67_108_864 {
+                return Err("Unsupported window size".into());
+            }
+            Self::session(item,(0,0),0,0,size.Width as u32,size.Height as u32)
+        }
+    }
+
+    pub fn dimensions(&self) -> (u32,u32) { (self.width as u32,self.height as u32) }
+
+    unsafe fn session(item: GraphicsCaptureItem, origin: (i32,i32), left: u32, top: u32, width: u32, height: u32) -> Result<Self,String> {
+        unsafe {
+            let size = item.Size().map_err(err("Capture size"))?;
             let (device, context) = device(None)?;
             let staging = staging(&device, width, height)?;
             let dxgi: IDXGIDevice = device.cast().map_err(err("DXGI device"))?;
@@ -87,7 +110,7 @@ impl Capture {
                 Err(e) => { let _ = pool.Close(); return Err(format!("Capture session: {e}")); }
             };
             // from here the Drop of `capture` closes the session and the pool on any failure
-            let capture = Self { device, source: Source::Wgc { pool, session }, context, staging, area: area_box(left, top, width, height), origin: (rect.left, rect.top), width: width as usize, height: height as usize, clean: RefCell::new(Vec::new()) };
+            let capture = Self { device, source: Source::Wgc { pool, session }, context, staging, area: area_box(left, top, width, height), origin, width: width as usize, height: height as usize, clean: RefCell::new(Vec::new()) };
             if let Source::Wgc { session, .. } = &capture.source {
                 let _ = session.SetIsBorderRequired(false); // only honoured when the user allowed it; the border is not recorded anyway
                 session.StartCapture().map_err(err("Start capture"))?;
@@ -195,6 +218,7 @@ impl Capture {
     /// The area of `texture` into `pixels`, through the staging texture.
     unsafe fn read(&self, texture: &ID3D11Texture2D, pixels: &mut [u8]) -> Result<bool, String> {
         unsafe {
+            if pixels.len() != self.width*self.height*4 { return Err("Invalid frame buffer".into()); }
             self.context.CopySubresourceRegion(&self.staging, 0, 0, 0, 0, texture, 0, Some(&self.area));
             let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
             self.context.Map(&self.staging, 0, D3D11_MAP_READ, 0, Some(&mut mapped)).map_err(err("Map frame"))?;

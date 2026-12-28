@@ -222,6 +222,10 @@ See the [full roadmap and manual test matrix](docs/full-replacement-roadmap.md) 
 
 ## Features
 
+**Window capture.** Right-click the title bar or resize border of a WinRust application. **Record this window** and **Screenshot this window** use Windows Graphics Capture for that window only. The usual screenshot destinations and recorder settings apply. System audio, if enabled, includes other apps. Stop with the recording control or Win+Shift+R. Moving the window keeps recording. Resizing, minimizing, closing or protecting it ends the recording.
+
+**Hide from recording and screen sharing** excludes the current window from supported capture tools on Windows 10 version 2004 and later. Choose **Allow recording and screen sharing** to undo it. This setting lasts for the window's lifetime. Capture tools that ignore Windows display affinity may still show it.
+
 **WinRust Dialog** shows image and video thumbnails in both grid and list views when Windows has a thumbnail provider for the format. Other files keep their usual icons. Resize items with the slider next to the view switch in WinRust Dialog or in the status bar in WinRust Explorer. Both support **Ctrl + mouse wheel**, **Ctrl + plus/minus** (including the keypad) and **Ctrl + 0** to reset. Sizes range from 75% to 200% for the current window.
 
 <table>

@@ -9,6 +9,7 @@ mod mic;
 mod runtime;
 
 pub struct RecOptions {
+    pub window: Option<isize>,
     /// What to record, screen pixels (left, top, right, bottom); may span part of one monitor. Odd sizes lose their last pixel.
     pub area: (i32, i32, i32, i32),
     /// Mix in the default microphone.
@@ -23,6 +24,7 @@ pub struct RecOptions {
 }
 
 pub struct Recorder {
+    pub window: Option<isize>,
     out: PathBuf,
     started: Instant,
     stop: Arc<AtomicBool>,
@@ -66,6 +68,7 @@ fn output_size(src: (u32, u32), max_height: u32) -> (u32, u32) {
 impl Recorder {
     pub fn start(o: RecOptions) -> Result<Recorder, String> {
         let size = even_size(o.area)?;
+        let window = o.window;
         if o.fps != 30 && o.fps != 60 {
             return Err("Recording frame rate must be 30 or 60 fps".into());
         }
@@ -77,12 +80,14 @@ impl Recorder {
         let worker_level = level.clone();
         let worker = thread::Builder::new().name("rec-video".into()).spawn(move || runtime::run(o, size, worker_stop, worker_level, sender)).map_err(|e| e.to_string())?;
         match receiver.recv() {
-            Ok(Ok(started)) => Ok(Self { out, started, stop, level, worker: Some(worker) }),
+            Ok(Ok(started)) => Ok(Self { window, out, started, stop, level, worker: Some(worker) }),
             // the worker has released everything and removed the file it had begun when it answered; join waits for that
             Ok(Err(error)) => { let _ = worker.join(); Err(error) },
             Err(error) => { let _ = worker.join(); Err(format!("Recording thread failed to start: {error}")) },
         }
     }
+
+    pub fn finished(&self) -> bool { self.worker.as_ref().is_some_and(|w| w.is_finished()) }
 
     /// Time since the first picture.
     pub fn elapsed(&self) -> Duration { self.started.elapsed() }
@@ -143,7 +148,7 @@ pub fn selftest(args: &[String]) -> bool {
         if !unsafe { GetMonitorInfoW(MonitorFromPoint(POINT { x: 0, y: 0 }, MONITOR_DEFAULTTOPRIMARY), &mut info) }.as_bool() { return Err("no primary monitor".into()); }
         let (left, top) = (info.rcMonitor.left, info.rcMonitor.top);
         let began = Instant::now();
-        let recorder = Recorder::start(RecOptions { area: (left, top, left + 640, top + 360), mic, internal: false, resolution: 0, bitrate: 0, out, fps: 30 })?;
+        let recorder = Recorder::start(RecOptions { window: None, area: (left, top, left + 640, top + 360), mic, internal: false, resolution: 0, bitrate: 0, out, fps: 30 })?;
         let started_in = began.elapsed();
         let mut peak = 0.0f32;
         while recorder.elapsed() < Duration::from_secs(3) { peak = peak.max(recorder.mic_level()); thread::sleep(Duration::from_millis(20)); }
@@ -199,3 +204,5 @@ mod output_tests {
         assert_eq!(output_size((1920, 1080), 0), (1920, 1080));
     }
 }
+
+pub use runtime::window_shot;

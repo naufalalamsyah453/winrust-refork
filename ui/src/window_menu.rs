@@ -1,0 +1,97 @@
+//! Caption commands belong to the host, including capture affinity (owner process only).
+use crate::{frame::Cx, widgets::overlay::MenuItem};
+use windows_sys::Win32::{Foundation::HWND, UI::WindowsAndMessaging::*};
+
+pub(crate) const TAG: u32 = 0x57434150;
+pub const REQUEST: u32 = WM_APP + 126;
+pub const RECORD: usize = 1;
+pub const SHOT: usize = 2;
+const PRIVACY: usize = 3;
+const HIDDEN: windows_sys::core::PCWSTR = windows::core::w!("WinRust.CaptureExcluded").0;
+const REQUESTED: windows_sys::core::PCWSTR = windows::core::w!("WinRust.CaptureRequest").0;
+
+pub fn excluded(window: isize) -> bool {
+    // SAFETY: both queries only inspect the supplied window.
+    unsafe {
+        let mut affinity = 0;
+        !GetPropW(window as HWND, HIDDEN).is_null()
+            || (GetWindowDisplayAffinity(window as HWND, &mut affinity) != 0 && affinity != WDA_NONE)
+    }
+}
+
+pub(crate) fn clear(window: isize) {
+    // SAFETY: the owner calls this before its window is destroyed.
+    unsafe {
+        RemovePropW(window as HWND,HIDDEN);
+        RemovePropW(window as HWND,REQUESTED);
+    }
+}
+
+pub(crate) fn items(hidden: bool, maximized: bool) -> Vec<MenuItem> {
+    vec![
+        MenuItem::new("Record this window").value(RECORD).disabled(hidden),
+        MenuItem::new("Screenshot this window").value(SHOT).disabled(hidden),
+        MenuItem::new(if hidden { "Allow recording and screen sharing" } else { "Hide from recording and screen sharing" }).value(PRIVACY),
+        MenuItem::sep(),
+        MenuItem::new("Minimize").value(SC_MINIMIZE as usize),
+        if maximized { MenuItem::new("Restore").value(SC_RESTORE as usize) }
+        else { MenuItem::new("Maximize").value(SC_MAXIMIZE as usize) },
+        MenuItem::new("Close").value(SC_CLOSE as usize).danger(),
+    ]
+}
+
+// Only accept an explicit pending command for the foreground app.
+pub fn take_request(window: isize, action: usize) -> bool {
+    // SAFETY: the property is a scalar, never a pointer to process memory.
+    unsafe {
+        matches!(action, RECORD | SHOT) && window != 0 && GetForegroundWindow() == window as HWND
+            && GetPropW(window as HWND, REQUESTED) as usize == action && !excluded(window)
+    }
+}
+
+pub(crate) fn command(window: isize, choice: usize, cx: &mut Cx) {
+    let h = window as HWND;
+    let hidden = excluded(window);
+    // SAFETY: the host dispatches these commands for its own live top-level window.
+    unsafe {
+        match choice {
+            PRIVACY => {
+                let affinity = if hidden { WDA_NONE } else { WDA_EXCLUDEFROMCAPTURE };
+                if SetWindowDisplayAffinity(h, affinity) == 0 {
+                    cx.toast("Windows could not change capture protection", None);
+                } else if hidden {
+                    RemovePropW(h, HIDDEN);
+                    cx.toast("Window capture allowed", None);
+                } else {
+                    SetPropW(h, HIDDEN, 1usize as _);
+                    cx.toast("Hidden from supported capture apps", None);
+                }
+            }
+            RECORD | SHOT if !hidden => {
+                let bar = FindWindowW(windows::core::w!("topbar").0, std::ptr::null());
+                let mut accepted = 0;
+                if !bar.is_null() && SetPropW(h, REQUESTED, choice as _) != 0 {
+                    SendMessageTimeoutW(bar,REQUEST,choice,window,SMTO_ABORTIFHUNG | SMTO_BLOCK,500,&mut accepted);
+                    RemovePropW(h, REQUESTED);
+                }
+                if accepted == 0 {
+                    cx.toast("WinRust capture service unavailable", None);
+                }
+            }
+            v if [SC_MINIMIZE, SC_RESTORE, SC_MAXIMIZE, SC_CLOSE].contains(&(v as u32)) => {
+                PostMessageW(h, WM_SYSCOMMAND, v, 0);
+            }
+            _ => {}
+        }
+    }
+}
+
+#[test]
+fn protection_disables_both_capture_actions_but_can_be_undone() {
+    for hidden in [true,false] {
+        let menu = items(hidden,false);
+        assert_eq!(menu[0].disabled,hidden);
+        assert_eq!(menu[1].disabled,hidden);
+        assert!(!menu[2].disabled);
+    }
+}

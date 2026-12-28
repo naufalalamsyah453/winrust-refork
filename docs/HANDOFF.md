@@ -306,3 +306,7 @@ Uji perangkat setelah rilis dengan dua jendela Firefox dan satu aplikasi lain. C
 ## WinRust Dialog · 28 Desember 2026
 
 Branch `feat/winrust-dialog-media-zoom` memakai thumbnail Windows Shell untuk gambar dan video pada halaman aktif. Slider dan pintasan zoom dipakai bersama dengan Explorer. Verifikasi visual Windows masih menunggu uji pengguna. Periksa Open dan Save As, perpindahan cepat antarhalaman, file tanpa codec, seleksi kotak, dan nama file saat Ctrl+plus/minus ditekan.
+
+## Menu bingkai jendela · 28 Desember 2026
+
+Branch `feat/window-capture-menu` menambahkan menu klik kanan pada bingkai aplikasi winrust-ui. Rekaman dan screenshot jendela menggunakan CreateForWindow tanpa fallback desktop. Uji visual tertunda. Periksa kontrol Stop, pemindahan antarmonitor, akhir rekaman saat resize, dan pengecualian saat berbagi layar. Pengaturan audio internal tetap mencakup seluruh sistem.

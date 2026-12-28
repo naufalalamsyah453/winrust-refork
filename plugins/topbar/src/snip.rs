@@ -111,6 +111,10 @@ fn send(c: Cmd) {
     }
 }
 
+pub fn capture_window(hwnd: isize, record: bool) {
+    send(Cmd::Run(Box::new(move |h| unsafe { h.capture_window(hwnd,record) })));
+}
+
 /// Opens one picker only. A running recording may coexist with a screenshot picker.
 pub fn open(kind: Kind) {
     send(Cmd::Open(kind));
