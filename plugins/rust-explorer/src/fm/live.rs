@@ -15,7 +15,7 @@ use std::{
 
 use windows_sys::Win32::{
     Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM},
-    Graphics::Gdi::{BITMAP, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, ClientToScreen, DIB_RGB_COLORS, DeleteObject, GetDC, GetDIBits, GetObjectW, ReleaseDC},
+    Graphics::Gdi::{ClientToScreen, DeleteObject},
     UI::{
         Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass},
         WindowsAndMessaging::{ChangeWindowMessageFilterEx, IsIconic, IsWindow, KillTimer, MSGFLT_ALLOW, PostMessageW, SW_RESTORE, SendMessageW, SetForegroundWindow, SetTimer, ShowWindow, WM_APP, WM_APPCOMMAND, WM_COPYDATA, WM_DEVICECHANGE, WM_LBUTTONUP, WM_NCDESTROY, WM_TIMER},
@@ -655,7 +655,7 @@ fn thumbs_tx(owner: isize) -> &'static Sender<ThumbReq> {
                     let Ok(f) = SHCreateItemFromParsingName::<_, _, IShellItemImageFactory>(PCWSTR(wide.as_ptr()), None) else { continue };
                     let flags = SIIGBF_BIGGERSIZEOK | if r.icon { SIIGBF_ICONONLY } else { SIIGBF_THUMBNAILONLY };
                     let Ok(bmp) = f.GetImage(SIZE { cx: r.size, cy: r.size }, flags) else { continue };
-                    let got = pixels_of(bmp.0);
+                    let got = winrust_ui::widgets::picker::pixels_of(bmp.0);
                     DeleteObject(bmp.0);
                     let Some((w, h, px)) = got else { continue };
                     post_boxed(owner, MSG_THUMB, ThumbMsg { era: r.era, icon: r.icon, path: r.path, w, h, px });
@@ -664,41 +664,6 @@ fn thumbs_tx(owner: isize) -> &'static Sender<ThumbReq> {
         });
         tx
     })
-}
-
-/// The pixels of a 32-bit bitmap as premultiplied BGRA (a thumbnail with no alpha at all is opaque).
-unsafe fn pixels_of(bmp: *mut c_void) -> Option<(i32, i32, Vec<u32>)> {
-    // SAFETY: the bitmap is read through GetDIBits into a buffer of exactly width * height pixels.
-    unsafe {
-        let mut bm: BITMAP = std::mem::zeroed();
-        if GetObjectW(bmp, size_of::<BITMAP>() as i32, (&raw mut bm).cast()) == 0 || bm.bmWidth <= 0 || bm.bmHeight == 0 {
-            return None;
-        }
-        let (w, h) = (bm.bmWidth, bm.bmHeight.abs());
-        let mut bi: BITMAPINFO = std::mem::zeroed();
-        bi.bmiHeader = BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: w, biHeight: -h, biPlanes: 1, biBitCount: 32, biCompression: BI_RGB, ..std::mem::zeroed() };
-        let mut px = vec![0u32; (w * h) as usize];
-        let dc = GetDC(std::ptr::null_mut());
-        let n = GetDIBits(dc, bmp, 0, h as u32, px.as_mut_ptr().cast(), &mut bi, DIB_RGB_COLORS);
-        ReleaseDC(std::ptr::null_mut(), dc);
-        if n == 0 {
-            return None;
-        }
-        if px.iter().all(|p| p >> 24 == 0) {
-            px.iter_mut().for_each(|p| *p |= 0xff00_0000);
-        } else if px.iter().any(|p| {
-            let a = p >> 24;
-            (p >> 16 & 255) > a || (p >> 8 & 255) > a || (p & 255) > a
-        }) {
-            // straight alpha: premultiplied for Direct2D
-            for p in &mut px {
-                let a = *p >> 24;
-                let m = |s: u32| ((*p >> s & 255) * a + 127) / 255;
-                *p = a << 24 | m(16) << 16 | m(8) << 8 | m(0);
-            }
-        }
-        Some((w, h, px))
-    }
 }
 
 #[cfg(test)]

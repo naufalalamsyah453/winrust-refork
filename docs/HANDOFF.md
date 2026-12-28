@@ -302,3 +302,7 @@ Laporan user dengan dua tangkapan layar: setelah klik Save, dialog "Save as for 
 Server COM menyimpan HWND pemanggil sebelum memulai thread picker. Kontrol anak memakai jendela induk teratas. Tanpa owner yang dapat dipakai, ambil jendela aktif saat permintaan masuk. Jalur WM_CLOSE mengembalikan fokus sebelum DestroyWindow, setelah persetujuan penutupan dan pelepasan borrow host. Periksa PID, thread, visibilitas dan status minimize. Dialog native yang dibantu tetap menunggu dialog aslinya selesai terlebih dahulu.
 
 Uji perangkat setelah rilis dengan dua jendela Firefox dan satu aplikasi lain. Coba Open, Save Image As, pilih folder, Esc, X, serta menolak lalu menerima penggantian file. Pastikan jendela asal kembali aktif dan Alt+Tab yang disengaja tetap dihormati. Pengujian ini terpisah dari CI.
+
+## WinRust Dialog · 28 Desember 2026
+
+Branch `feat/winrust-dialog-media-zoom` memakai thumbnail Windows Shell untuk gambar dan video pada halaman aktif. Slider dan pintasan zoom dipakai bersama dengan Explorer. Verifikasi visual Windows masih menunggu uji pengguna. Periksa Open dan Save As, perpindahan cepat antarhalaman, file tanpa codec, seleksi kotak, dan nama file saat Ctrl+plus/minus ditekan.

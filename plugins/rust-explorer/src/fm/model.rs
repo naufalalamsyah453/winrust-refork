@@ -55,6 +55,7 @@ pub const ID_VIEW: Id = 8; // 8 list, 9 icons
 pub const ID_PV: Id = 10;
 pub const ID_MORE: Id = 11;
 pub const ID_NEWTAB: Id = 12;
+pub const ID_ZOOM: Id = 14;
 pub const ID_REFRESH: Id = 13;
 pub const ID_TAB: Id = 20; // 20..60
 pub const ID_TAB_X: Id = 60; // 60..100
@@ -253,6 +254,7 @@ pub struct Fm {
     // the preview
     pub facts: Option<(PathBuf, Facts)>,
     pub job: Option<JobView>,
+    pub zoom: winrust_ui::widgets::file_zoom::FileZoom,
     pub geo: Geo,
     pub title: String,
     pub title_sent: String,
@@ -348,6 +350,7 @@ impl Fm {
             asked: HashSet::new(),
             facts: None,
             job: None,
+            zoom: Default::default(),
             geo: Geo::default(),
             title: String::new(),
             title_sent: String::new(),

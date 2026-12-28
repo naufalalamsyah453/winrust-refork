@@ -21,7 +21,7 @@ use winrust_ui::{
 use super::{
     backend::{BinDone, Do},
     live::{MSG_BIN_DONE, MSG_DONE, MSG_DRAG_DONE, MSG_MENU_OWN, MSG_BACK, MSG_FORWARD, MSG_NET, MSG_NEWTAB, MSG_TAB_HOP,MSG_OPEN,MSG_OPENED, MSG_REGISTER, MSG_PLACES, MSG_SAY, MSG_RELOAD, MSG_RENAME, MSG_THUMB, MSG_TICK, MSG_WATCH, ThumbMsg},
-    draw::{GROUP_H, ROW_H, TILE_H},
+    draw::{GROUP_H, ROW_H, tile_height},
     model::*,
 };
 
@@ -325,10 +325,10 @@ impl Fm {
         let n = self.rows.len();
         self.list.sel = if self.view == View::List {
             let heads: Vec<Heading> = self.heads.iter().map(|h| Heading { before: h.before }).collect();
-            band.select(area, offset, n, |i| row_box(i, area.w, &heads, ROW_H, GROUP_H, &ListLook::ROWS))
+            band.select(area, offset, n, |i| row_box(i, area.w, &heads, ROW_H*self.zoom.scale(), GROUP_H, &ListLook::ROWS))
         } else {
             let cols = self.list.cols;
-            band.select(area, offset, n, |i| tile_box(i, cols, area.w, TILE_H, &ListLook::TILES))
+            band.select(area, offset, n, |i| tile_box(i, cols, area.w, tile_height(self.zoom.scale()), &ListLook::TILES))
         };
     }
 
@@ -373,6 +373,11 @@ impl App for Fm {
     }
 
     fn down(&mut self, id: Id, b: Button, x: f32, y: f32, cx: &mut Cx) {
+        if id == ID_ZOOM {
+            self.zoom.drag(x);
+            cx.invalidate();
+            return;
+        }
         let now = now_ms();
         self.pointer_down_on(id, cx);
         self.band_from = None;
@@ -423,6 +428,11 @@ impl App for Fm {
     }
 
     fn drag(&mut self, id: Id, x: f32, y: f32, cx: &mut Cx) {
+        if id == ID_ZOOM {
+            self.zoom.drag(x);
+            cx.invalidate();
+            return;
+        }
         let now = now_ms();
         if id == bar_id(ID_LIST) {
             bar_drag(&mut self.list.scroll, y, now);
@@ -672,13 +682,19 @@ impl App for Fm {
 
     fn wheel(&mut self, _id: Option<Id>, _dx: f32, dy: f32, _m: Mods, cx: &mut Cx) {
         let now = now_ms();
-        if !wheel(&mut self.list.scroll, cx.pointer, dy, ROW_STEP, now) {
+        if _m.ctrl && dy != 0.0 {
+            self.zoom.wheel(dy);
+        } else if !wheel(&mut self.list.scroll, cx.pointer, dy, ROW_H*self.zoom.scale()+1.0, now) {
             wheel(&mut self.side, cx.pointer, dy, 32.0, now);
         }
         cx.invalidate();
     }
 
     fn key(&mut self, vk: u32, m: Mods, cx: &mut Cx) -> bool {
+        if m.ctrl && !cx.alt && self.zoom.key(vk) {
+            cx.invalidate();
+            return true;
+        }
         if vk == VK_ESCAPE && let Some(band) = self.band.take() {
             self.list.sel = band.original().clone();
             self.band_from = None;
@@ -995,7 +1011,3 @@ fn from_bin(paths: &[String]) -> bool {
 fn bin_target(paths: &[String], to: &std::path::Path) -> bool {
     to != bin_dir() && to != pc_dir() && crate::zipx::split_zip(to).is_none() && !crate::wpdpath::is_wpd(to) && paths.iter().all(|p| crate::recycle::same_drive(std::path::Path::new(p), to))
 }
-
-/// How far a notch of the wheel moves the list (3 rows).
-const ROW_STEP: f32 = ROW_H_STEP;
-const ROW_H_STEP: f32 = 37.0;

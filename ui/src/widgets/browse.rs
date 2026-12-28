@@ -60,7 +60,7 @@ pub fn assist(request: Assist) -> Choice {
 }
 
 pub fn assist_for(request: Assist, origin: Option<crate::ReturnFocus>) -> Choice {
-    display("WinRust Explorer", "All files", &[], Some(request), origin)
+    display("WinRust Dialog", "All files", &[], Some(request), origin)
 }
 
 fn display(title: &'static str, label: &'static str, extensions: &'static [&'static str], assist: Option<Assist>, origin: Option<crate::ReturnFocus>) -> Choice {
@@ -129,7 +129,7 @@ impl App for Browser {
         let cap = Rect::new(0.0,0.0,w,36.0);
         c.fill(cap,0.0,explorer::BAR);
         let right = caption::window_buttons(c,f,cap);
-        c.text_fit(if self.assist.is_some() { "WinRust Explorer  ·  The choice goes to the app" } else { "WinRust Explorer" },Rect::new(14.0,0.0,right-24.0,36.0),
+        c.text_fit(if self.assist.is_some() { "WinRust Dialog  ·  The choice goes to the app" } else { "WinRust Dialog" },Rect::new(14.0,0.0,right-24.0,36.0),
                    explorer::BODY_M,explorer::T1,Align::Start);
         if let Some(p) = &mut self.picker { p.draw(c,f,Rect::new(0.0,36.0,w,h-36.0)); }
     }

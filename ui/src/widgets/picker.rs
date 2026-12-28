@@ -16,6 +16,48 @@ use crate::{
 
 use super::explorer::{self as ex, IconKind, DriveKind, Special};
 
+mod media;
+
+/// The pixels of a 32-bit bitmap as premultiplied BGRA (a thumbnail with no alpha at all is opaque).
+///
+/// # Safety
+/// The caller must keep a valid bitmap alive for this call.
+pub unsafe fn pixels_of(bmp: *mut std::ffi::c_void) -> Option<(i32, i32, Vec<u32>)> {
+    use windows_sys::Win32::Graphics::Gdi::*;
+    // SAFETY: the bitmap is read through GetDIBits into a buffer of exactly width * height pixels.
+    unsafe {
+        let mut bm: BITMAP = std::mem::zeroed();
+        if GetObjectW(bmp, size_of::<BITMAP>() as i32, (&raw mut bm).cast()) == 0 || bm.bmWidth <= 0 || bm.bmHeight == 0 {
+            return None;
+        }
+        let (w, h) = (bm.bmWidth, bm.bmHeight.abs());
+        let mut bi: BITMAPINFO = std::mem::zeroed();
+        bi.bmiHeader = BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: w, biHeight: -h, biPlanes: 1, biBitCount: 32, biCompression: BI_RGB, ..std::mem::zeroed() };
+        let mut px = vec![0u32; (w * h) as usize];
+        let dc = GetDC(std::ptr::null_mut());
+        let n = GetDIBits(dc, bmp, 0, h as u32, px.as_mut_ptr().cast(), &mut bi, DIB_RGB_COLORS);
+        ReleaseDC(std::ptr::null_mut(), dc);
+        if n == 0 {
+            return None;
+        }
+        if px.iter().all(|p| p >> 24 == 0) {
+            px.iter_mut().for_each(|p| *p |= 0xff00_0000);
+        } else if px.iter().any(|p| {
+            let a = p >> 24;
+            (p >> 16 & 255) > a || (p >> 8 & 255) > a || (p & 255) > a
+        }) {
+            // straight alpha: premultiplied for Direct2D
+            for p in &mut px {
+                let a = *p >> 24;
+                let m = |s: u32| ((*p >> s & 255) * a + 127) / 255;
+                *p = a << 24 | m(16) << 16 | m(8) << 8 | m(0);
+            }
+        }
+        Some((w, h, px))
+    }
+}
+
+const ZOOM: Id = 224;
 const BACKDROP: Id = 226;
 const VIEW: Id = 225;
 
@@ -236,6 +278,10 @@ fn read_listing(dir: PathBuf) -> io::Result<Listing> {
 pub struct CompatFilter { pub label: String, pub extensions: Vec<String> }
 
 pub struct Picker {
+    zoom: super::file_zoom::FileZoom,
+    media: media::Media,
+    pitch: f32,
+    tile_width: f32,
     places: Vec<Place>,
     side_page: usize,
     side_pages: usize,
@@ -300,7 +346,7 @@ impl Picker {
         let mut name = TextField::new();
         let txt = mode == Mode::Save && suggested.is_none_or(|p| p.extension().is_none_or(|e| e.eq_ignore_ascii_case("txt")));
         if let Some(n) = suggested.and_then(Path::file_name) { name.set_text(&n.to_string_lossy()); }
-        Self { places: Vec::new(), side_page: 0, side_pages: 1, places_rx: None, mode, dir, address: TextField::new(), name,
+        Self { zoom: Default::default(), media: Default::default(), pitch: 0.0, tile_width: GRID_W, places: Vec::new(), side_page: 0, side_pages: 1, places_rx: None, mode, dir, address: TextField::new(), name,
             entries: Vec::new(), visible: Vec::new(), chosen: Vec::new(), txt,
             filter_name: "Text (*.txt)".into(), title: match mode { Mode::Open => "Open files", Mode::Save => "Save as", Mode::Folder => "Select folder" }.into(), default_ext: "txt".into(), extensions: vec!["txt".into()], compat_groups: None, compat_index: 0, compat_extension: String::new(), multiple: true, max_selection: MAX_SELECTION,
             page: 0, rows: 3, grid: false, cols: 1, pending: None, ready: false, truncated: false, error: String::new(), preview: false, allow_system: true,allow_new_folder:mode==Mode::Save,folder_name:None,folder_review:None,folder_capture:None,folder_create:None,folder_fitted:false,history:Vec::new(),going_back:false,sort:SortBy::Name,descending:false,list_area:Rect::new(0.0,0.0,0.0,0.0),band_edge:f32::MAX,band_from:None,band:None,banded:false }
@@ -406,7 +452,7 @@ impl Picker {
         }
         self.address.set_text(&dir.to_string_lossy());
         self.ready = false;
-        self.chosen.clear(); self.entries.clear(); self.visible.clear(); self.page = 0; self.drop_band();
+        self.media = Default::default(); self.chosen.clear(); self.entries.clear(); self.visible.clear(); self.page = 0; self.drop_band();
         self.error.clear(); self.truncated = false;
         if self.mode == Mode::Open { self.name.set_text(""); }
         let (tx, rx) = mpsc::channel();
@@ -479,8 +525,12 @@ impl Picker {
     fn cell(&self, n: usize, width: f32) -> Rect {
         if self.grid {
             let cols = self.cols.max(1);
-            Rect::new(4.0 + (n % cols) as f32 * GRID_W, (n / cols) as f32 * GRID_H, GRID_W - 4.0, GRID_H - 4.0)
-        } else { Rect::new(4.0, n as f32 * 26.0, width - 8.0, 25.0) }
+            let h = if self.pitch > 0.0 { self.pitch } else { GRID_H };
+            Rect::new(4.0 + (n % cols) as f32 * self.tile_width, (n / cols) as f32 * h, self.tile_width - 4.0, h - 4.0)
+        } else {
+            let h = if self.pitch > 0.0 { self.pitch } else { 26.0 };
+            Rect::new(4.0, n as f32 * h, width - 8.0, h-1.0)
+        }
     }
     fn pages(&self) -> usize { self.visible.len().div_ceil(self.rows.max(1)).max(1) }
     fn select(&mut self, i: usize, ctrl: bool, cx: &mut Cx) {
@@ -589,6 +639,7 @@ impl Picker {
         else { self.name.set_text(""); }
     }
     pub fn down(&mut self, id: Id, x: f32, cx: &mut Cx) {
+        if id == ZOOM && !self.folder_active() { self.drop_band(); self.zoom.drag(x); cx.invalidate(); return; }
         self.drop_band();
         self.banded = false;
         if self.mode == Mode::Open && self.multiple && !self.folder_active() {
@@ -602,6 +653,7 @@ impl Picker {
         if let Some(f) = self.field(id) { f.mouse_down(x, cx.mods.shift, now_ms()); cx.invalidate(); }
     }
     pub fn drag(&mut self, id: Id, x: f32, cx: &mut Cx) {
+        if id == ZOOM && !self.folder_active() { self.drop_band(); self.zoom.drag(x); cx.invalidate(); return; }
         if self.band_from.is_some() {
             if let Some((_, y)) = cx.pointer { self.band_to(x, y); cx.invalidate(); }
             return;
@@ -680,6 +732,11 @@ impl Picker {
             if self.folder_capture.is_some()||self.folder_create.is_some(){return (true,None)}
             return (false,None)
         }
+        if mods.ctrl && !cx.alt && self.zoom.key(vk) {
+            self.drop_band();
+            cx.invalidate();
+            return (true,None);
+        }
         if vk == 0x1b && self.band.is_some() {
             if let Some((.., before)) = self.band_from.take() { self.chosen = before; }
             self.band = None;
@@ -705,6 +762,7 @@ impl Picker {
     pub fn wheel(&mut self, dy: f32, cx: &mut Cx) {
         if self.folder_active(){return}
         self.drop_band();
+        if cx.mods.ctrl { self.zoom.wheel(dy); cx.invalidate(); return; }
         if dy > 0.0 { self.page = self.page.saturating_sub(1); }
         if dy < 0.0 { self.page = (self.page + 1).min(self.pages() - 1); }
         cx.invalidate();
@@ -786,7 +844,10 @@ impl Picker {
         }
         c.fill(Rect::new(x,y,w,76.0),0.0,ex::BAR);
         let create=self.can_new_folder();
-        c.text_fit(self.title(), Rect::new(x+16.0,y+4.0,w-if create{90.0}else{56.0},30.0), Font::new(15.0,600),look::T1,Align::Start);
+        let slider = (w*0.24).clamp(60.0,116.0);
+        let slider_x = x+w-(if create { 84.0 } else { 50.0 })-slider;
+        self.zoom.draw(c,f,ZOOM,Rect::new(slider_x,y+4.0,slider,30.0));
+        c.text_fit(self.title(), Rect::new(x+16.0,y+4.0,(slider_x-x-22.0).max(1.0),30.0), Font::new(15.0,600),look::T1,Align::Start);
         // The buttons are icons, as in the file manager; their names are the tooltips.
         if create{icon_button(c,f,NEW_FOLDER,Rect::new(x+w-42.0,y+4.0,30.0,30.0),icons::NEW_FOLDER,"New folder",false);}
         let view_x=x+w-if create{76.0}else{42.0};
@@ -829,9 +890,20 @@ impl Picker {
             }
             if details { c.text_fit("Type",Rect::new(type_x,y+76.0,62.0,header),ex::SMALL,ex::T2,Align::Start); }
         }
-        self.cols = (((width-8.0)/GRID_W).floor().max(1.0)) as usize;
-        self.rows = if self.grid { (self.cols*((((foot-row_top-31.0)/GRID_H).floor().max(1.0)) as usize)).min(50) }
-            else { (((foot-row_top-28.0)/26.0).floor().max(1.0) as usize).min(50) };
+        let scale = self.zoom.scale();
+        let available = (foot-row_top-28.0).max(8.0);
+        self.tile_width = (GRID_W*scale).min((width-8.0).max(12.0));
+        self.cols = ((width-8.0)/self.tile_width).floor().max(1.0) as usize;
+        self.pitch = ((if self.grid { GRID_H } else { 26.0 })*scale).min(available);
+        let lines = (available/self.pitch).floor() as usize;
+        let rows = (lines * if self.grid { self.cols } else { 1 }).clamp(1,50);
+        if rows != self.rows {
+            let start = self.page*self.rows;
+            let anchor = self.visible.iter().enumerate().skip(start).take(self.rows)
+                .find(|(_,i)| self.chosen.contains(i)).map_or(start,|(n,_)| n);
+            self.page = anchor/rows;
+            self.rows = rows;
+        }
         self.page = self.page.min(self.pages()-1);
         c.fill(Rect::new(x,foot,w,103.0),0.0,ex::BAR);
         if self.loading() || !self.ready || self.visible.is_empty() {
@@ -841,6 +913,10 @@ impl Picker {
         self.list_area = Rect::new(left,row_top,width,(foot-27.0-row_top).max(0.0));
         self.band_edge = if self.grid { f32::MAX } else if columns { modified_x } else if details { type_x } else { f32::MAX };
         if self.mode == Mode::Open && self.multiple { f.item(BACKDROP, self.list_area); }
+        if !self.preview {
+            self.media.update(f,self.visible.iter().skip(self.page*self.rows).take(self.rows)
+                .map(|&i| &self.entries[i]).filter(|e| !e.dir).map(|e| self.dir.join(&e.name)));
+        }
         for (n, &i) in self.visible.iter().skip(self.page*self.rows).take(self.rows).enumerate() {
             let e = &self.entries[i];
             let cell = self.cell(n,width);
@@ -852,16 +928,25 @@ impl Picker {
             if hot.focus || selected { c.ring(r,6.0,1.0,look::accent()); }
             let name = e.name.to_string_lossy();
             let icon = if e.dir { IconKind::Folder(None) } else { IconKind::File(ex::ext_of(&name)) };
+            f.tip(name.to_string());
+            let path = self.dir.join(&e.name);
             if self.grid {
-                ex::icon(c,icon,(r.cx(),r.y+24.0),32.0,1.5,false);
-                f.tip(name.to_string());
-                c.text_fit(&name,Rect::new(r.x+4.0,r.y+44.0,r.w-8.0,36.0),ex::SMALL,ex::T1,Align::Center);
+                let label = (r.h*0.36).clamp(1.0,32.0);
+                let box_ = Rect::new(r.x+4.0,r.y+3.0,r.w-8.0,(r.h-label-6.0).max(1.0));
+                if !self.media.show(c,&path,box_) {
+                    ex::icon(c,icon,(r.cx(),box_.cy()),(32.0*scale).min(box_.h),1.5,false);
+                }
+                c.text_fit(&name,Rect::new(r.x+4.0,r.y+r.h-label,r.w-8.0,label),ex::SMALL,ex::T1,Align::Center);
                 continue;
             }
-            ex::icon(c,icon,(r.x+16.0,r.cy()),18.0,1.5,false);
-            f.tip(name.to_string());
-            let reserve = if columns { 300.0 } else if details { 144.0 } else { 40.0 };
-            c.text_fit(&name,Rect::new(r.x+32.0,r.y,r.w-reserve,r.h),ex::BODY,ex::T1,Align::Start);
+            let size = (r.h-4.0).max(1.0);
+            let box_ = Rect::new(r.x+6.0,r.y+2.0,size,size);
+            if !self.media.show(c,&path,box_) {
+                ex::icon(c,icon,(box_.cx(),r.cy()),size.min(18.0*scale),1.5,false);
+            }
+            let reserve = if columns { 268.0 } else if details { 112.0 } else { 8.0 };
+            let inset = size+12.0;
+            c.text_fit(&name,Rect::new(r.x+inset,r.y,(r.w-reserve-inset).max(1.0),r.h),ex::BODY,ex::T1,Align::Start);
             if details {
                 let kind = if e.dir { "Folder".to_owned() } else {
                     Path::new(&e.name).extension().map_or_else(|| "File".into(), |ext| format!("{} file",ext.to_string_lossy().to_ascii_uppercase()))
@@ -947,6 +1032,22 @@ mod tests {
         assert!(list.entries.iter().any(|e| e.name=="日本語.txt"));
         assert!(text_file(std::ffi::OsStr::new("example.TXT")));
         fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn ctrl_zoom_keeps_selection_and_does_not_page_or_edit_the_save_name() {
+        let mut cx = Cx::default();
+        cx.mods.ctrl = true;
+        let mut p = Picker::blank(Mode::Save, PathBuf::new(), Some(Path::new("clip.mp4")));
+        p.chosen.push(2);
+        p.page = 1;
+        p.wheel(1.0, &mut cx);
+        assert_eq!(p.page, 1);
+        assert_eq!(p.zoom.scale(), 1.125);
+        cx.focus = Some(NAME);
+        assert!(p.key(0xbd, cx.mods, &mut cx).0);
+        assert_eq!(p.zoom.scale(), 1.0);
+        assert_eq!(p.name.text, "clip.mp4");
+        assert_eq!(p.chosen, vec![2]);
     }
     #[test]
     fn the_grid_lays_tiles_in_lines_and_the_list_lays_rows_in_a_column(){

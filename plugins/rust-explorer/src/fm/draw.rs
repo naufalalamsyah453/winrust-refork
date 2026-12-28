@@ -53,7 +53,7 @@ pub const PV_INNER: f32 = 264.0;
 pub const HEAD_H: f32 = 35.0;
 pub const STATUS_H: f32 = 31.0;
 pub const ROW_H: f32 = 36.0;
-pub const TILE_H: f32 = 124.0;
+pub fn tile_height(scale: f32) -> f32 { 68.0 + 56.0 * scale }
 pub const GROUP_H: f32 = 32.0;
 pub const INFO_H: f32 = 37.0;
 
@@ -608,7 +608,8 @@ impl Fm {
     fn rows_list(&mut self, c: &mut Canvas<'_>, f: &mut Frame<'_>, r: Rect) {
         let mut list = std::mem::take(&mut self.list);
         self.geo.list = r;
-        self.geo.rows_per_page = (((r.h - 16.0) / (ROW_H + 1.0)).floor() as usize).max(1);
+        let scale = self.zoom.scale();
+        self.geo.rows_per_page = (((r.h - 16.0) / (ROW_H * scale + 1.0)).floor() as usize).max(1);
         let lay = self.cols.layout(r.w - 28.0);
         let heads = self.headings();
         let head_info: Vec<(String, usize)> = self.heads.iter().map(|h| (h.label.clone(), h.count)).collect();
@@ -638,7 +639,7 @@ impl Fm {
                 r,
                 &mut list,
                 n,
-                ROW_H,
+                ROW_H * scale,
                 GROUP_H,
                 &heads,
                 &ListLook::ROWS,
@@ -668,7 +669,8 @@ impl Fm {
                         c.ring(rect, 8.0, 1.0, accent().alpha(0.45));
                     }
                     // the name cell: icon, name
-                    let ic = (x0 + 8.0 + 11.0, rect.cy());
+                    let size = (22.0 * scale).min((lay[0].1 - 40.0).max(16.0));
+                    let ic = (x0 + 8.0 + size/2.0, rect.cy());
                     let path = dir.join(&row.name);
                     let is_cut = cuts.iter().any(|p| p.as_os_str().eq_ignore_ascii_case(path.as_os_str()));
                     let mut shown = false;
@@ -676,7 +678,7 @@ impl Fm {
                         if thumbs.contains_key(&path) {
                             let is_icon = thumbs.get(&path).is_some_and(|t| t.icon);
                             if let Some(pic) = picture_of(c, thumbs, &path) {
-                                show(c, pic, is_icon, Rect::new(ic.0 - 11.0, ic.1 - 11.0, 22.0, 22.0), 4.0);
+                                show(c, pic, is_icon, Rect::new(ic.0 - size/2.0, ic.1 - size/2.0, size, size), 4.0);
                                 shown = true;
                             }
                         } else {
@@ -684,7 +686,7 @@ impl Fm {
                         }
                     }
                     if !shown {
-                        look::icon(c, kinds(i), ic, 22.0, 1.6, false);
+                        look::icon(c, kinds(i), ic, size, 1.6, false);
                     }
                     if is_cut {
                         // The small marker is on the icon, never part of the filename.
@@ -692,8 +694,8 @@ impl Fm {
                         c.fill(tag, 3.0, accent());
                         c.text_fit("X", tag, Font::new(8.0, 600), Rgba::pure_white(1.0), Align::Center);
                     }
-                    let name_x = x0 + 8.0 + 22.0 + 10.0;
-                    let name_w = (lay[0].1 - 8.0 - 22.0 - 10.0 - 8.0).max(10.0);
+                    let name_x = x0 + 8.0 + size + 10.0;
+                    let name_w = (lay[0].1 - 8.0 - size - 10.0 - 8.0).max(10.0);
                     let name = if pc {
                         drives.get(i).map_or_else(String::new, |d| d.label.clone())
                     } else if let Some(b) = bin.get(i) {
@@ -784,10 +786,11 @@ impl Fm {
         let mut want: Vec<usize> = Vec::new();
         let mut vis: Vec<(Rect, usize)> = Vec::new();
         let single = list.sel.len() == 1;
+        let scale = self.zoom.scale();
         let cols = {
             let Fm { rows, drives, bin, places, thumbs, ren, launch, .. } = self;
             let starting = launch.starting(f.now);
-            grid(c, f, ID_LIST, r, &mut list, n, 112.0, TILE_H, |c, f, i, rect, st| {
+            grid(c, f, ID_LIST, r, &mut list, n, 112.0 * scale, tile_height(scale), |c, f, i, rect, st| {
                 let row = &rows[i];
                 vis.push((rect, i));
                 if starting {
@@ -820,20 +823,20 @@ impl Fm {
                 let nfont = Font::new(12.0, 500);
                 let name_lines = if renaming { 1 } else { c.lines(&name, nfont, rect.w - 16.0).clamp(1, 2) };
                 let has_pic = !pc && !row.dir && thumbs.contains_key(&path);
-                let pic_h = if has_pic { 54.0 } else { 56.0 };
+                let pic_h = if has_pic { 54.0 } else { 56.0 } * scale;
                 let name_h = if renaming { 22.0 } else { name_lines as f32 * 15.6 };
                 let block = pic_h + 8.0 + name_h + if pc { 8.0 + 3.0 } else { 0.0 };
                 let top = rect.y + ((rect.h - block) / 2.0).max(4.0);
-                let centre = (rect.cx(), top + 28.0 + lift);
+                let centre = (rect.cx(), top + pic_h/2.0 + lift);
                 let mut shown = false;
                 if !pc && !row.dir {
                     if thumbs.contains_key(&path) {
                         let is_icon = thumbs.get(&path).is_some_and(|t| t.icon);
                         if let Some(pic) = picture_of(c, thumbs, &path) {
                             if is_icon {
-                                show(c, pic, true, Rect::new(rect.cx() - 28.0, top + lift, 56.0, 56.0), 0.0);
+                                show(c, pic, true, Rect::new(rect.cx() - pic_h/2.0, top + lift, pic_h, pic_h), 0.0);
                             } else {
-                                let b = Rect::new(rect.cx() - 36.0, top + lift, 72.0, 54.0);
+                                let b = Rect::new(rect.cx() - 36.0 * scale, top + lift, 72.0 * scale, pic_h);
                                 c.shadow(b, 6.0, 4.0, 12.0, Rgba::css(0, 0, 0, 0.3));
                                 show(c, pic, false, b, 6.0);
                             }
@@ -844,7 +847,7 @@ impl Fm {
                     }
                 }
                 if !shown {
-                    look::icon(c, row_kind(rows, drives, bin, places, &dir, pc, i), centre, 56.0, 1.25, true);
+                    look::icon(c, row_kind(rows, drives, bin, places, &dir, pc, i), centre, 56.0 * scale, 1.25, true);
                 }
                 if is_cut {
                     let tag = Rect::new(centre.0 + 12.0, centre.1 + 12.0, 28.0, 15.0);
@@ -877,10 +880,10 @@ impl Fm {
         };
         let _ = cols;
         self.list = list;
-        self.geo.lines_per_page = (((r.h - 12.0) / 130.0).floor() as usize).max(1);
+        self.geo.lines_per_page = (((r.h - 12.0) / (tile_height(scale)+6.0)).floor() as usize).max(1);
         self.geo.rows = vis;
         for i in want {
-            self.want_picture(i, 96);
+            self.want_picture(i, 192);
         }
     }
 
@@ -964,6 +967,10 @@ impl Fm {
             c.clipped(track, |c| c.fill(Rect::new(track.x, track.y, track.w * frac, 4.0), 2.0, accent()));
             c.text_fit(&j.label, label, SMALL.tabular(), if hot.hover > 0.01 { T1 } else { T2 }, Align::End);
             right -= lw + 12.0;
+        }
+        if right-r.x >= 206.0 {
+            self.zoom.draw(c,f,ID_ZOOM,Rect::new(right-116.0,r.y,116.0,r.h));
+            right -= 128.0;
         }
         self.launch_shown = self.launch.starting(f.now);
         if self.launch_shown {

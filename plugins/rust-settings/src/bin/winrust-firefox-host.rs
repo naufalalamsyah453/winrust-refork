@@ -147,7 +147,7 @@ impl SaveImage{
 }
 impl App for SaveImage{
     fn return_focus(&self)->Option<winrust_ui::ReturnFocus>{self.origin}
-    fn title(&self)->String{"WinRust · Save image as".into()}
+    fn title(&self)->String{"WinRust Dialog · Save image as".into()}
     fn min_size(&self)->(f32,f32){(720.0,560.0)}
     fn caption_height(&self)->f32{38.0}
     fn start(&mut self,hwnd:isize){post(hwnd,AWAKE,0,0);}
@@ -161,7 +161,7 @@ impl App for SaveImage{
         let(w,h)=f.size;c.fill(Rect::new(0.0,0.0,w,h),0.0,look::WELL);
         let title=Rect::new(0.0,0.0,w,38.0);c.fill(title,0.0,look::MENU_SOLID);
         let right=caption::window_buttons(c,f,title);
-        c.text_fit("WinRust · Firefox image",Rect::new(16.0,0.0,(right-28.0).max(1.0),38.0),look::BODY,look::T1,Align::Start);
+        c.text_fit("WinRust Dialog · Firefox image",Rect::new(16.0,0.0,(right-28.0).max(1.0),38.0),look::BODY,look::T1,Align::Start);
         if let Some(p)=&mut self.picker{p.draw(c,f,Rect::new(16.0,48.0,w-32.0,h-64.0));}
     }
     fn click(&mut self,id:Id,b:Button,_:f32,_:f32,cx:&mut Cx){if b==Button::Left{if let Some(p)=&mut self.picker{if let Some(choice)=p.click(id,b,cx){self.finish(choice,cx);}}}}
@@ -180,7 +180,7 @@ fn run_request(req:Request)->Result<&'static str,String>{
     let picked:Picked=Arc::new(Mutex::new(None));
     let dialog=SaveImage{origin,suggested:suggested_name(&req.suggested,format),format,picker:None,picked:picked.clone()};
     let code=run_window(Box::new(dialog),Options{class:"WinRustFirefoxImageSave",size:(820.0,620.0),icon:0,place_file:None});
-    if code!=0{return Err("The WinRust picker could not open.".into())}
+    if code!=0{return Err("WinRust Dialog could not open.".into())}
     let Some((path,target))=picked.lock().unwrap().take()else{return Ok("WR1 cancel")};
     // SaveTarget freezes the ordinary destination directory on confirmation;
     // a late arrival is never replaced. The browser download is always kept.

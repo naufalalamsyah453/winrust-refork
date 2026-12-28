@@ -226,7 +226,7 @@ impl DialogWindow{
 }
 impl App for DialogWindow{
     fn return_focus(&self)->Option<winrust_ui::ReturnFocus>{self.origin}
-    fn title(&self)->String{self.request.title.clone()}
+    fn title(&self)->String{format!("WinRust Dialog · {}",self.request.title)}
     fn min_size(&self)->(f32,f32){(720.0,560.0)}
     fn caption_height(&self)->f32{38.0}
     fn start(&mut self,hwnd:isize){post(hwnd,READY,0,0);}
@@ -242,7 +242,7 @@ impl App for DialogWindow{
         let(w,h)=f.size;c.fill(Rect::new(0.0,0.0,w,h),0.0,look::WELL);
         let cap=Rect::new(0.0,0.0,w,38.0);c.fill(cap,0.0,look::MENU_SOLID);
         let right=caption::window_buttons(c,f,cap);
-        c.text_fit(&self.request.title,Rect::new(16.0,0.0,(right-28.0).max(1.0),38.0),look::BODY,look::T1,Align::Start);
+        c.text_fit(&self.title(),Rect::new(16.0,0.0,(right-28.0).max(1.0),38.0),look::BODY,look::T1,Align::Start);
         if let Some((path,_,_))=&self.review{
             c.text_fit("Replace existing file?",Rect::new(28.0,104.0,w-56.0,42.0),Font::new(23.0,600),look::T1,Align::Start);
             let line=Rect::new(28.0,162.0,w-56.0,40.0);f.item(899,line);f.tip(path.display().to_string());

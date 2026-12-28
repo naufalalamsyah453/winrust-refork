@@ -479,7 +479,7 @@ unsafe fn park(dialog:HWND)->Option<[i32;4]>{
 }
 
 unsafe fn notify(dialog:HWND,message:&str){
-    unsafe{MessageBoxW(dialog,winrust_common::wide(message).as_ptr(),winrust_common::wide("WinRust Explorer").as_ptr(),MB_OK|MB_ICONINFORMATION)};
+    unsafe{MessageBoxW(dialog,winrust_common::wide(message).as_ptr(),winrust_common::wide("WinRust Dialog").as_ptr(),MB_OK|MB_ICONINFORMATION)};
 }
 
 #[cfg(test)]

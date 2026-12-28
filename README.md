@@ -216,6 +216,8 @@ See the [full roadmap and manual test matrix](docs/full-replacement-roadmap.md) 
 
 ## Features
 
+**WinRust Dialog** shows image and video thumbnails in both grid and list views when Windows has a thumbnail provider for the format. Other files keep their usual icons. Resize items with the slider next to the view switch in WinRust Dialog or in the status bar in WinRust Explorer. Both support **Ctrl + mouse wheel**, **Ctrl + plus/minus** (including the keypad) and **Ctrl + 0** to reset. Sizes range from 75% to 200% for the current window.
+
 <table>
 <tr>
 <td width="50%" valign="middle">
