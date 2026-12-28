@@ -117,19 +117,11 @@ impl Host {
         }
     }
 
-    /// A capture is taken: from here the picker's windows pass every click on to the program below, so a slow or failed
-    /// teardown can never leave the screen unreachable; a last timer removes the picker whatever happens.
-    unsafe fn finish_capture(&mut self) {
-        if let Some(p) = &self.pick {
-            for v in &p.views { gfx::through(ui::panel::whwnd(v.hwnd)); }
-        }
-        SetTimer(self.ctl, T_SAFE, 1500, None);
-    }
-
     /// One teardown for capture, cancel, and recording startup; clear visuals and cursor before returning to the app.
     unsafe fn drop_pick(&mut self) {
         self.reset_pick_input();
-        for id in [T_FLASH, T_END, T_RAISED, T_SAFE] { KillTimer(self.ctl, id); }
+        if self.count.is_none() { crate::pacing::set(self.ctl as isize, false); }
+        for id in [T_END, T_RAISED] { KillTimer(self.ctl, id); }
         if let Some(p) = self.pick.take() {
             for v in &p.views { ShowWindow(v.hwnd, SW_HIDE); }
             drop(p);
@@ -219,15 +211,7 @@ impl Host {
                     self.request();
                 }
             }
-            T_FLASH => {
-                KillTimer(self.ctl, T_FLASH);
-                if let Some(p) = &mut self.pick {
-                    p.snip.close(t);
-                }
-                if SetTimer(self.ctl, T_END, 190, None) == 0 { self.drop_pick(); return; }
-                self.request();
-            }
-            T_END | T_SAFE => {
+            T_END => {
                 self.drop_pick();
             }
             T_RAISED => {
@@ -453,6 +437,7 @@ impl Host {
     unsafe fn shoot_window(&mut self, sel: IRect, hwnd: isize) {
         let Some(p) = &mut self.pick else { return };
         let opts = p.snip.opts;
+        self.drop_pick();
         thread::spawn(move || unsafe {
             SetThreadDpiAwarenessContext(-4isize as _);
             match print_window(hwnd) {
@@ -468,12 +453,6 @@ impl Host {
                 }
             }
         });
-        p.busy = true;
-        p.snip.flash(now());
-        self.reset_pick_input();
-        self.finish_capture();
-        if SetTimer(self.ctl, T_FLASH, 330, None) == 0 { self.drop_pick(); return; }
-        self.request();
     }
 
     // -----------------------------------------------------------------------------------------------------------------
@@ -506,13 +485,10 @@ impl Host {
             return self.end_pick(false); // nothing to take: the picker must not stay over the screen
         };
         let (px, w, h) = crop(&p.frozen[mi], mon, sel);
-        deliver(px, (w, h), p.snip.opts, copy_only);
-        p.busy = true;
-        p.snip.flash(now());
-        self.reset_pick_input();
-        self.finish_capture();
-        if SetTimer(self.ctl, T_FLASH, 330, None) == 0 { self.drop_pick(); return; }
-        self.request();
+        let opts = p.snip.opts;
+        // Release capture and remove every frozen monitor before the clipboard or PNG encoder runs.
+        self.drop_pick();
+        deliver(px, (w, h), opts, copy_only);
     }
 
     // -----------------------------------------------------------------------------------------------------------------
@@ -561,34 +537,12 @@ impl Host {
         DwmFlush(); // the disc is off the screen before anything is taken from it
         match then {
             Then::Rec(sel) => self.start_rec(sel),
-            Then::Win(sel, hwnd) => {
-                let Some(p) = &mut self.pick else { return };
-                p.hidden = false;
-                p.busy = false;
-                self.shoot_window(sel, hwnd);
-                self.frame();
-                if let Some(p) = &self.pick {
-                    for v in &p.views {
-                        show(v.hwnd, false);
-                    }
-                }
-            }
+            Then::Win(sel, hwnd) => self.shoot_window(sel, hwnd),
             Then::Shot(sel, copy_only) => {
                 let Some(p) = &mut self.pick else { return };
                 // what the screen is now, not what it was when the picker opened
                 p.frozen = freeze(&p.snip.mons);
-                for v in &mut p.views {
-                    v.pic = None;
-                }
-                p.hidden = false;
-                p.busy = false;
                 self.shoot(sel, copy_only);
-                self.frame();
-                if let Some(p) = &self.pick {
-                    for v in &p.views {
-                        show(v.hwnd, false);
-                    }
-                }
             }
         }
     }

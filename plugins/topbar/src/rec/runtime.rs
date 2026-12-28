@@ -128,13 +128,45 @@ fn scale_frame(src: &[u8], from: (u32, u32), dst: &mut [u8], to: (u32, u32)) {
     }
 }
 
+type Printed = (Vec<u32>,i32,i32);
+
+struct PrintSource {
+    request: SyncSender<()>,
+    result: std::sync::mpsc::Receiver<Option<Printed>>,
+}
+
+impl PrintSource {
+    fn new(hwnd: isize) -> Result<Self,String> {
+        let (request,rx) = std::sync::mpsc::sync_channel(1);
+        let (tx,result) = std::sync::mpsc::sync_channel(1);
+        // PrintWindow can block in another app. The recorder never waits indefinitely.
+        thread::Builder::new().name("window-print".into()).spawn(move || unsafe {
+            use windows_sys::Win32::UI::{HiDpi::SetThreadDpiAwarenessContext,WindowsAndMessaging::GetWindowThreadProcessId};
+            SetThreadDpiAwarenessContext(-4isize as _);
+            let tid = GetWindowThreadProcessId(hwnd as _,std::ptr::null_mut());
+            while rx.recv().is_ok() {
+                if tid==0 || GetWindowThreadProcessId(hwnd as _,std::ptr::null_mut())!=tid { break; }
+                let frame = crate::snip::screen::print_window(hwnd);
+                if winrust_ui::window_menu::excluded(hwnd) || tx.send(frame).is_err() { break; }
+            }
+        }).map_err(|e|e.to_string())?;
+        Ok(Self {request,result})
+    }
+
+    fn next(&self) -> Result<Printed,String> {
+        self.request.send(()).map_err(|_|"Window no longer available")?;
+        self.result.recv_timeout(Duration::from_secs(2)).ok().flatten()
+            .ok_or_else(||"The window could not supply a capture frame".into())
+    }
+}
+
 /// Copy a single WGC frame. A covered window still yields its own pixels.
 pub fn window_shot(hwnd: isize) -> Result<(Vec<u32>,i32,i32),String> {
     // SAFETY: this dedicated thread owns COM, the session and its pixel buffer.
     unsafe {
         CoInitializeEx(None,COINIT_MULTITHREADED).ok().map_err(|e| e.to_string())?;
         let _com = Com;
-        let capture = Capture::window(hwnd)?;
+        let Some(capture) = Capture::window(hwnd)? else { return PrintSource::new(hwnd)?.next(); };
         let (w,h) = capture.dimensions();
         let mut pixels = vec![0u8; w as usize*h as usize*4];
         let start = Instant::now();
@@ -151,17 +183,35 @@ unsafe fn run_inner(options: &RecOptions, size: (u32, u32), stop: &AtomicBool, l
     let fps = i64::from(options.fps);
     let capture = match options.window {
         Some(hwnd) => Capture::window(hwnd)?,
-        None => Capture::new(options.area, size.0, size.1)?,
+        None => Some(Capture::new(options.area, size.0, size.1)?),
     };
-    let size = capture.dimensions();
+    let printed = match (&capture,options.window) {
+        (None,Some(hwnd)) => Some(PrintSource::new(hwnd)?),
+        _ => None,
+    };
+    let mut first = printed.as_ref().map(PrintSource::next).transpose()?;
+    let size = match (&capture,&first) {
+        (Some(c),_) => c.dimensions(),
+        (None,Some((_,w,h))) if *w>=2 && *h>=2 => (*w as u32,*h as u32),
+        _ => return Err("Window capture unavailable".into()),
+    };
     let output = super::output_size((size.0 & !1,size.1 & !1), options.resolution);
     let len = |s: (u32, u32)| (s.0 as usize).checked_mul(s.1 as usize).and_then(|v| v.checked_mul(4)).ok_or("Recording area is too large");
     let mut pixels = vec![0u8; len(output)?];
     let mut native = if output != size { Some(vec![0u8; len(size)?]) } else { None };
     // Declared in the order they are released backwards: encoder first (finalized), then the capture and its D3D device.
 
-    let mut writer = Writer::new(&options.out, output.0, output.1, options.fps, options.mic || options.internal, options.bitrate, Some(&capture.device))?;
+    let mut writer = Writer::new(&options.out, output.0, output.1, options.fps, options.mic || options.internal, options.bitrate, capture.as_ref().map(|c| &c.device))?;
     let mut grab = |p: &mut [u8]| -> Result<bool, String> {
+        if let Some(source) = &printed {
+            let (px,w,h) = match first.take() { Some(frame) => frame, None => source.next()? };
+            if (w as u32,h as u32)!=size { return Ok(false); }
+            // SAFETY: every u32 has exactly four initialized bytes. Windows uses little-endian BGRA.
+            let bytes = std::slice::from_raw_parts(px.as_ptr().cast::<u8>(),px.len()*4);
+            if size == output { p.copy_from_slice(bytes); } else { scale_frame(bytes,size,p,output); }
+            return Ok(true);
+        }
+        let capture = capture.as_ref().ok_or("No capture source")?;
         if let Some(n) = &mut native {
             let changed = capture.update(n)?;
             if changed { scale_frame(n, size, p, output); }

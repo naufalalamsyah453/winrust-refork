@@ -82,16 +82,20 @@ impl Capture {
     }
 
     // A window target must never fall back to copying the desktop behind it.
-    pub unsafe fn window(hwnd: isize) -> Result<Self, String> {
+    pub unsafe fn window(hwnd: isize) -> Result<Option<Self>, String> {
         unsafe {
             if winrust_ui::window_menu::excluded(hwnd) { return Err("Capture disabled for this window".into()); }
             let interop: IGraphicsCaptureItemInterop = factory::<GraphicsCaptureItem, IGraphicsCaptureItemInterop>().map_err(err("Capture interop"))?;
-            let item: GraphicsCaptureItem = interop.CreateForWindow(windows::Win32::Foundation::HWND(hwnd as _)).map_err(err("Window capture"))?;
+            let item: GraphicsCaptureItem = match interop.CreateForWindow(windows::Win32::Foundation::HWND(hwnd as _)) {
+                Ok(item) => item,
+                Err(e) if rpc_unavailable(e.code().0 as u32) => return Ok(None),
+                Err(e) => return Err(format!("Window capture: {e}")),
+            };
             let size = item.Size().map_err(err("Window size"))?;
             if size.Width < 2 || size.Height < 2 || i64::from(size.Width)*i64::from(size.Height) > 67_108_864 {
                 return Err("Unsupported window size".into());
             }
-            Self::session(item,(0,0),0,0,size.Width as u32,size.Height as u32)
+            Self::session(item,(0,0),0,0,size.Width as u32,size.Height as u32).map(Some)
         }
     }
 
@@ -295,4 +299,16 @@ impl Drop for Capture {
             let _ = pool.Close();
         }
     }
+}
+
+// Only broker failures permit the window-rendered fallback. Respect access denials.
+fn rpc_unavailable(hr: u32) -> bool {
+    matches!(hr,0x800706ba | 0x800706be | 0x800706bf)
+}
+
+#[test]
+fn broker_failure_and_access_denial_are_distinct() {
+    assert!(rpc_unavailable(0x800706be));
+    assert!(!rpc_unavailable(0x80070005));
+    assert!(!rpc_unavailable(0));
 }

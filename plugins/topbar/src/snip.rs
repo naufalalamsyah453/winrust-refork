@@ -34,7 +34,7 @@ use windows_sys::Win32::{
 
 mod demo;
 mod host;
-mod screen;
+pub(crate) mod screen;
 pub(crate) use demo::*;
 use screen::*;
 
@@ -42,13 +42,10 @@ const WM_CMD: u32 = WM_APP + 1;
 const WDA_EXCLUDEFROMCAPTURE: u32 = 0x11;
 const T_COUNT: usize = 1;
 const T_REC: usize = 2;
-const T_FLASH: usize = 3;
 const T_END: usize = 4;
 const T_RECEND: usize = 5;
 /// A window picked from the strip has been brought up: it can be taken now.
 const T_RAISED: usize = 6;
-/// A capture is taken and the picker must be gone by now, whatever else went wrong: it covers the screen and takes the clicks.
-const T_SAFE: usize = 7;
 /// Room around the control's box for its shadow, DIPs.
 const PAD: f32 = 70.0;
 
@@ -157,7 +154,7 @@ pub fn outcomes() -> Vec<Outcome> {
     std::mem::take(&mut *OUTCOMES.lock().unwrap_or_else(|e| e.into_inner()))
 }
 
-fn outcome(o: Outcome) {
+pub(super) fn outcome(o: Outcome) {
     OUTCOMES.lock().unwrap_or_else(|e| e.into_inner()).push(o);
     // SAFETY: a message to the bar's window.
     unsafe { PostMessageW(BAR.load(Relaxed) as HWND, SNIP, 2, 0) };

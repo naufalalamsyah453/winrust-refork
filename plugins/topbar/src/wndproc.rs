@@ -334,6 +334,7 @@ unsafe fn bar_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
         notify::APP_NAME => notify::names_done(),
         ALT_UP if wp == 2 => alt_close(),
         ALT_UP => alt_done(wp == 1),
+        capture_menu::OPEN_FRAME => capture_menu::open(wp as HWND,lp),
         winrust_ui::window_menu::REQUEST => {
             if winrust_ui::window_menu::take_request(lp,wp) {
                 snip::capture_window(lp,wp == winrust_ui::window_menu::RECORD);

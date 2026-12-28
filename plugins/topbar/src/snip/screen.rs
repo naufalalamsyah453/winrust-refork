@@ -199,7 +199,7 @@ unsafe extern "system" {
 /// draws itself), cut to its visible frame (without the invisible resize borders), as opaque pixels. `None` when the window does not
 /// answer within 100 ms (a hung program would hold `PrintWindow`), is minimized, or gives a picture with nothing in it (some
 /// programs that draw on the GPU). Run it on a thread of its own: a slow window must not hold the picker.
-pub(super) unsafe fn print_window(hwnd: isize) -> Option<(Vec<u32>, i32, i32)> {
+pub(crate) unsafe fn print_window(hwnd: isize) -> Option<(Vec<u32>, i32, i32)> {
     if winrust_ui::window_menu::excluded(hwnd) { return None; }
     let win = hwnd as HWND;
     if IsWindow(win) == 0 || IsIconic(win) != 0 {

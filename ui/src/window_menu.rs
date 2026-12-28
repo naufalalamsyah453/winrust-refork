@@ -6,7 +6,7 @@ pub(crate) const TAG: u32 = 0x57434150;
 pub const REQUEST: u32 = WM_APP + 126;
 pub const RECORD: usize = 1;
 pub const SHOT: usize = 2;
-const PRIVACY: usize = 3;
+pub(crate) const PRIVACY: usize = 3;
 const HIDDEN: windows_sys::core::PCWSTR = windows::core::w!("WinRust.CaptureExcluded").0;
 const REQUESTED: windows_sys::core::PCWSTR = windows::core::w!("WinRust.CaptureRequest").0;
 
@@ -55,18 +55,6 @@ pub(crate) fn command(window: isize, choice: usize, cx: &mut Cx) {
     // SAFETY: the host dispatches these commands for its own live top-level window.
     unsafe {
         match choice {
-            PRIVACY => {
-                let affinity = if hidden { WDA_NONE } else { WDA_EXCLUDEFROMCAPTURE };
-                if SetWindowDisplayAffinity(h, affinity) == 0 {
-                    cx.toast("Windows could not change capture protection", None);
-                } else if hidden {
-                    RemovePropW(h, HIDDEN);
-                    cx.toast("Window capture allowed", None);
-                } else {
-                    SetPropW(h, HIDDEN, 1usize as _);
-                    cx.toast("Hidden from supported capture apps", None);
-                }
-            }
             RECORD | SHOT if !hidden => {
                 let bar = FindWindowW(windows::core::w!("topbar").0, std::ptr::null());
                 let mut accepted = 0;
@@ -93,5 +81,25 @@ fn protection_disables_both_capture_actions_but_can_be_undone() {
         assert_eq!(menu[0].disabled,hidden);
         assert_eq!(menu[1].disabled,hidden);
         assert!(!menu[2].disabled);
+    }
+}
+
+pub const SET_PRIVACY: u32 = WM_APP + 127;
+pub const EYE: &str = "M3 3l18 18M9 5Q16 3 22 12Q21 14 18 16M15 19Q7 21 2 12Q3 9 6 7M10 10a3 3 0 0 0 4 4";
+pub(crate) const EYE_ID: i32 = -4;
+
+pub(crate) fn hidden(window: isize) -> bool {
+    // SAFETY: a property of the current window, removed at destruction.
+    window != 0 && unsafe { !GetPropW(window as HWND,HIDDEN).is_null() }
+}
+
+pub(crate) fn apply(window: isize, hide: bool) -> bool {
+    let hwnd = window as HWND;
+    // SAFETY: called on the owner's UI thread with no outstanding host borrow.
+    unsafe {
+        if hide && SetPropW(hwnd,HIDDEN,1usize as _) == 0 { return false; }
+        let ok = SetWindowDisplayAffinity(hwnd,if hide { WDA_EXCLUDEFROMCAPTURE } else { WDA_NONE }) != 0;
+        if hide != ok { RemovePropW(hwnd,HIDDEN); }
+        ok
     }
 }

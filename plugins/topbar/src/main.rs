@@ -83,6 +83,7 @@ mod drag_hover;
 mod snap;
 mod arrange;
 mod launch;
+mod capture_menu;
 mod jumplist;
 mod wndproc;
 mod refresh;
@@ -1115,6 +1116,7 @@ fn run() {
         for (a, b) in [(0x0003, 0x0003), (0x0016, 0x0017), (0x8000, 0x8003), (0x800C, 0x800C), (0x8017, 0x8018)] {
             windows_sys::Win32::UI::Accessibility::SetWinEventHook(a, b, null_mut(), Some(win_event), 0, 0, 2);
         }
+        capture_menu::start();
         thread::spawn(|| {
             // every key in the system waits for this thread: a game using all cores must not delay it (#308)
             use windows_sys::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_TIME_CRITICAL};

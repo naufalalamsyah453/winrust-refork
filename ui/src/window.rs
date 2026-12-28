@@ -756,6 +756,7 @@ impl Host {
     /// What the app asked of the window during a call, then the frame it needs.
     pub(crate) fn settle(&mut self) -> Vec<Deferred> {
         let mut later = Vec::new();
+        if let Some(hide) = self.core.privacy_pending.take() { later.push(Deferred::Privacy(hide)); }
         for r in self.core.take_host() {
             match r {
                 HostReq::Title(t) => {
@@ -969,6 +970,7 @@ unsafe fn copydata_payload<'a>(cds: *const COPYDATASTRUCT) -> Option<(usize, &'a
 
 /// What must be done once the host is not borrowed: calls that send messages to the window itself.
 pub(crate) enum Deferred {
+    Privacy(bool),
     Close,
     Act(Act),
     Stand(Stand),
@@ -1000,6 +1002,23 @@ fn run_deferred(hwnd: HWND, later: Vec<Deferred>) {
         // SAFETY: calls on our own window, made with no borrow of the host held (they send it messages).
         unsafe {
             match d {
+                Deferred::Privacy(hide) => {
+                    // Affinity can synchronously recalculate the non-client frame. Keep the host
+                    // available to WM_NCCALCSIZE and repaint both composition surfaces together.
+                    let ok = crate::window_menu::apply(hwnd as isize, hide);
+                    if ok {
+                        if let Some(shadow) = with(hwnd, |h| h.shadow).filter(|s| !s.is_null()) {
+                            SetWindowDisplayAffinity(shadow,if hide { WDA_EXCLUDEFROMCAPTURE } else { WDA_NONE });
+                        }
+                        SetWindowPos(hwnd,null_mut(),0,0,0,0,SWP_FRAMECHANGED|SWP_NOMOVE|SWP_NOSIZE|SWP_NOZORDER|SWP_NOACTIVATE);
+                    }
+                    event(hwnd,|h| {
+                        if !ok { h.core.ov.show_toast("Windows could not change capture protection".into(),None,16.0,anim::now_ms()); }
+                        h.shadow_key = (0,0,0,0,0);
+                        h.core.ask_redraw();
+                        None
+                    });
+                }
                 Deferred::Stand(s) => apply_stand(hwnd, s),
                 Deferred::Size(w, h) => apply_size(hwnd, w, h),
                 Deferred::Close | Deferred::Act(Act::Close) => {
@@ -1085,6 +1104,15 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
             None
         });
         return 0;
+    }
+    if msg == crate::window_menu::SET_PRIVACY {
+        // Accept only a live taskbar command naming this window and the desired state.
+        let bar = unsafe { FindWindowW(wide("topbar").as_ptr(),null()) };
+        if bar.is_null() || lp != bar as isize || wp > 1 { return 0; }
+        let key = if wp == 1 { "WinRust.HideTarget" } else { "WinRust.AllowTarget" };
+        if unsafe { GetPropW(bar,wide(key).as_ptr()) } != hwnd { return 0; }
+        run_deferred(hwnd,vec![Deferred::Privacy(wp == 1)]);
+        return 1;
     }
     if msg == WM_TASKBAR_RESTORE {
         return isize::from(unsafe { restore_from_taskbar(hwnd, lp as HWND, wp) });
@@ -1209,6 +1237,36 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
             }
         }
         WM_NCPAINT | WM_ERASEBKGND => return 1,
+        WM_PRINT | WM_PRINTCLIENT if wp != 0 => {
+            // A composed window has no persistent GDI backing store. Render just this
+            // client area into the caller's DC when the capture broker is unavailable.
+            if crate::window_menu::excluded(hwnd as isize) { return 0; }
+            let (w,h) = client_px(hwnd);
+            let mut origin = POINT {x:0,y:0};
+            if msg == WM_PRINT {
+                let mut bounds = RECT::default();
+                // SAFETY: query the client offset in the full window bitmap.
+                unsafe {
+                    ClientToScreen(hwnd,&mut origin);
+                    GetWindowRect(hwnd,&mut bounds);
+                }
+                origin.x -= bounds.left;
+                origin.y -= bounds.top;
+            }
+            with(hwnd,|host| {
+                let dc = windows::Win32::Graphics::Gdi::HDC(wp as _);
+                if host.composed {
+                    let mut surface = Surface::new();
+                    let core = &mut host.core;
+                    if host.gfx.paint(&mut surface,w,h,|c| core.draw(c,now)).is_ok() {
+                        surface.blit(dc,origin.x,origin.y);
+                    }
+                } else {
+                    host.surf.blit(dc,origin.x,origin.y);
+                }
+            });
+            return 0;
+        }
         WM_PAINT => {
             // SAFETY: validates our own window's update region and, without DirectComposition, blits the last frame.
             unsafe {

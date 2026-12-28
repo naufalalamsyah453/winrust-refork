@@ -63,6 +63,9 @@ pub(crate) fn screenshots_dir() -> PathBuf {
 /// Saves a screen bitmap as Pictures\Screenshots\Screenshot <date time>.png (`save`) and puts it on the clipboard (`clip`).
 /// The bitmap is deleted here. Returns what was done, `None` when neither worked.
 pub(crate) unsafe fn save_bitmap(bmp: HBITMAP, clip: bool, save: bool) -> Option<Saved> {
+    // Print Screen and selection captures share file naming and the temporary clipboard PNG.
+    static SAVE: Mutex<()> = Mutex::new(());
+    let _guard = SAVE.lock().unwrap_or_else(|e| e.into_inner());
     let mut t: SYSTEMTIME = zeroed();
     GetLocalTime(&mut t);
     let name = format!("Screenshot {:04}-{:02}-{:02} {:02}-{:02}-{:02}", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
@@ -158,12 +161,20 @@ pub(crate) unsafe fn clip_notice(bar: HWND) {
 
 /// PrtSc pressed: take the screenshot; a notification says it was saved.
 pub(crate) unsafe fn screenshot_notice(bar: HWND) {
+    static BUSY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
     let _ = bar;
-    match screenshot() {
-        Some((s, size)) => {
-            if snip::load_opts().notify { notify::screenshot_done(s.saved.then_some(s.name.as_str()), Some(size), s.copied, None); }
-        }
-        None => notify::screenshot_failed(),
+    if BUSY.swap(true,Relaxed) { return; }
+    if thread::Builder::new().name("print-screen".into()).spawn(|| unsafe {
+        let result = match screenshot() {
+            Some((s,size)) => snip::Outcome::Shot { name: s.saved.then_some(s.name), size, copied: s.copied,
+                preview: None, notify: snip::load_opts().notify },
+            None => snip::Outcome::ShotFailed,
+        };
+        BUSY.store(false,Relaxed);
+        snip::outcome(result);
+    }).is_err() {
+        BUSY.store(false,Relaxed);
+        notify::screenshot_failed();
     }
 }
 

@@ -80,6 +80,8 @@ pub struct JumpPanel {
     pick: Rc<dyn Fn(Pick)>,
     side: Side,
     size: (f32, f32),
+    full_height: f32,
+    offset: std::cell::Cell<f32>,
     /// Tops of the parts (header, windows, recent, acts, rule, close group) in DIPs.
     y: [f32; 6],
     caption: String,
@@ -90,105 +92,7 @@ fn kbd_alt_f4() -> &'static [&'static str] {
 }
 
 impl JumpPanel {
-    #[must_use]
-    pub fn new(d: Data, side: Side, pick: impl Fn(Pick) + 'static) -> Self {
-        let mut y = [0.0f32; 6];
-        let mut at = PAD;
-        y[0] = at;
-        at += 8.0 + 44.0 + 12.0;
-        y[1] = at;
-        if !d.wins.is_empty() {
-            let n = d.wins.len() as f32;
-            at += 8.0 + n * WIN_ROW + (n - 1.0) * 2.0 + 6.0;
-        }
-        y[2] = at;
-        if !d.recent.is_empty() {
-            let n = d.recent.len() as f32;
-            at += 26.0 + n * ROW + (n - 1.0) + 13.0;
-        }
-        y[3] = at;
-        if !d.acts.is_empty() {
-            let n = d.acts.len() as f32;
-            at += n * ROW + (n - 1.0);
-        }
-        y[4] = at;
-        let tail = usize::from(d.close.is_some()) + usize::from(d.kill.is_some());
-        y[5] = at;
-        if tail > 0 {
-            at += 13.0;
-            y[5] = at;
-            at += tail as f32 * ROW + (tail as f32 - 1.0);
-        }
-        let caption = winrust_common::t!("Недавние", "Recent", ja: "最近使った項目", pt: "Recentes", zh: "最近").to_string();
-        Self { d, pick: Rc::new(pick), side, size: (W, at + PAD), y, caption }
-    }
-
-    fn win_row(&self, i: usize) -> Rect {
-        Rect::new(PAD + 4.0, self.y[1] + 4.0 + i as f32 * (WIN_ROW + 2.0), W - 2.0 * PAD - 8.0, WIN_ROW)
-    }
-
-    fn win_close(&self, i: usize) -> Rect {
-        let r = self.win_row(i);
-        Rect::new(r.x + r.w - 10.0 - 24.0, r.cy() - 12.0, 24.0, 24.0)
-    }
-
-    fn recent_row(&self, i: usize) -> Rect {
-        Rect::new(PAD, self.y[2] + 26.0 + i as f32 * (ROW + 1.0), W - 2.0 * PAD, ROW)
-    }
-
-    fn act_row(&self, i: usize) -> Rect {
-        Rect::new(PAD, self.y[3] + i as f32 * (ROW + 1.0), W - 2.0 * PAD, ROW)
-    }
-
-    fn tail_row(&self, i: usize) -> Rect {
-        Rect::new(PAD, self.y[5] + i as f32 * (ROW + 1.0), W - 2.0 * PAD, ROW)
-    }
-
-    fn header(&self, c: &mut Canvas<'_>) {
-        let tile = Rect::new(PAD + 8.0, PAD + 8.0, 44.0, 44.0);
-        c.fill(tile, 12.0, Rgba::white(0.07));
-        c.ring(tile, 12.0, 1.0, Rgba::white(0.06));
-        c.hicon(self.d.icon, Rect::new(tile.cx() - 17.0, tile.cy() - 17.0, 34.0, 34.0), 1.0);
-        let x = tile.x + 44.0 + 12.0;
-        let top = tile.cy() - 17.5;
-        c.text_fit(&self.d.name, Rect::new(x, top, W - PAD - 8.0 - x, 18.0), Font::new(15.0, 600), INK, Align::Start);
-        let dot = if self.d.running { Rgba::css(76, 195, 138, 1.0) } else { Rgba::white(0.25) };
-        c.circle(x + 3.0, top + 20.0 + 7.5, 3.0, dot);
-        c.text_fit(&self.d.meta, Rect::new(x + 12.0, top + 20.0, W - PAD - 8.0 - x - 12.0, 15.0), Font::new(12.0, 400), MUTED, Align::Start);
-    }
-}
-
-impl Content for JumpPanel {
-    fn id(&self) -> Id {
-        Id::Jump
-    }
-
-    fn look(&self) -> Look {
-        menu::look()
-    }
-
-    fn entry(&self) -> Entry {
-        menu::reveal(self.side, self.size).0
-    }
-
-    fn exit(&self) -> Exit {
-        menu::reveal(self.side, self.size).1
-    }
-
-    fn place(&self) -> Place {
-        // `bottom: calc(var(--pb) - 4px)`: 4 DIPs nearer the bar than the quick settings
-        Place { gap: 8.0, ..Place::default() }
-    }
-
-    fn size(&mut self, _g: &mut Gfx) -> (f32, f32) {
-        self.size
-    }
-
-    fn settle(&self) -> u32 {
-        500
-    }
-
-    fn draw(&mut self, c: &mut Canvas<'_>, f: &mut Frame<'_>) {
+    fn draw_content(&self, c: &mut Canvas<'_>, f: &mut Frame<'_>) {
         let accent = Rgba::colorref(pal().accent);
         let out = f.fade_out(100);
         let mut part = 0usize;
@@ -274,7 +178,124 @@ impl Content for JumpPanel {
         }
     }
 
+
+    #[must_use]
+    pub fn new(d: Data, side: Side, pick: impl Fn(Pick) + 'static) -> Self {
+        let mut y = [0.0f32; 6];
+        let mut at = PAD;
+        y[0] = at;
+        at += 8.0 + 44.0 + 12.0;
+        y[1] = at;
+        if !d.wins.is_empty() {
+            let n = d.wins.len() as f32;
+            at += 8.0 + n * WIN_ROW + (n - 1.0) * 2.0 + 6.0;
+        }
+        y[2] = at;
+        if !d.recent.is_empty() {
+            let n = d.recent.len() as f32;
+            at += 26.0 + n * ROW + (n - 1.0) + 13.0;
+        }
+        y[3] = at;
+        if !d.acts.is_empty() {
+            let n = d.acts.len() as f32;
+            at += n * ROW + (n - 1.0);
+        }
+        y[4] = at;
+        let tail = usize::from(d.close.is_some()) + usize::from(d.kill.is_some());
+        y[5] = at;
+        if tail > 0 {
+            at += 13.0;
+            y[5] = at;
+            at += tail as f32 * ROW + (tail as f32 - 1.0);
+        }
+        let caption = winrust_common::t!("Недавние", "Recent", ja: "最近使った項目", pt: "Recentes", zh: "最近").to_string();
+        Self { d, pick: Rc::new(pick), side, full_height: at+PAD, offset: Default::default(), size: (W, at + PAD), y, caption }
+    }
+
+    fn win_row(&self, i: usize) -> Rect {
+        Rect::new(PAD + 4.0, self.y[1] + 4.0 + i as f32 * (WIN_ROW + 2.0), W - 2.0 * PAD - 8.0, WIN_ROW)
+    }
+
+    fn win_close(&self, i: usize) -> Rect {
+        let r = self.win_row(i);
+        Rect::new(r.x + r.w - 10.0 - 24.0, r.cy() - 12.0, 24.0, 24.0)
+    }
+
+    fn recent_row(&self, i: usize) -> Rect {
+        Rect::new(PAD, self.y[2] + 26.0 + i as f32 * (ROW + 1.0), W - 2.0 * PAD, ROW)
+    }
+
+    fn act_row(&self, i: usize) -> Rect {
+        Rect::new(PAD, self.y[3] + i as f32 * (ROW + 1.0), W - 2.0 * PAD, ROW)
+    }
+
+    fn tail_row(&self, i: usize) -> Rect {
+        Rect::new(PAD, self.y[5] + i as f32 * (ROW + 1.0), W - 2.0 * PAD, ROW)
+    }
+
+    fn header(&self, c: &mut Canvas<'_>) {
+        let tile = Rect::new(PAD + 8.0, PAD + 8.0, 44.0, 44.0);
+        c.fill(tile, 12.0, Rgba::white(0.07));
+        c.ring(tile, 12.0, 1.0, Rgba::white(0.06));
+        c.hicon(self.d.icon, Rect::new(tile.cx() - 17.0, tile.cy() - 17.0, 34.0, 34.0), 1.0);
+        let x = tile.x + 44.0 + 12.0;
+        let top = tile.cy() - 17.5;
+        c.text_fit(&self.d.name, Rect::new(x, top, W - PAD - 8.0 - x, 18.0), Font::new(15.0, 600), INK, Align::Start);
+        let dot = if self.d.running { Rgba::css(76, 195, 138, 1.0) } else { Rgba::white(0.25) };
+        c.circle(x + 3.0, top + 20.0 + 7.5, 3.0, dot);
+        c.text_fit(&self.d.meta, Rect::new(x + 12.0, top + 20.0, W - PAD - 8.0 - x - 12.0, 15.0), Font::new(12.0, 400), MUTED, Align::Start);
+    }
+}
+
+impl Content for JumpPanel {
+    fn id(&self) -> Id {
+        Id::Jump
+    }
+
+    fn look(&self) -> Look {
+        menu::look()
+    }
+
+    fn entry(&self) -> Entry {
+        menu::reveal(self.side, self.size).0
+    }
+
+    fn exit(&self) -> Exit {
+        menu::reveal(self.side, self.size).1
+    }
+
+    fn place(&self) -> Place {
+        // `bottom: calc(var(--pb) - 4px)`: 4 DIPs nearer the bar than the quick settings
+        Place { gap: 8.0, ..Place::default() }
+    }
+
+    fn size(&mut self, _g: &mut Gfx) -> (f32, f32) {
+        self.size
+    }
+
+    fn settle(&self) -> u32 {
+        500
+    }
+
+    fn fit(&mut self, screen: (f32,f32)) {
+        self.size.1 = self.full_height.min((screen.1-28.0).max(96.0));
+        self.offset.set(0.0);
+    }
+
+    fn wheel(&mut self, _:f32, _:f32, up:bool) {
+        self.offset.set((self.offset.get()+if up {-48.0} else {48.0}).clamp(0.0,self.full_height-self.size.1));
+    }
+
+    fn draw(&mut self, c: &mut Canvas<'_>, f: &mut Frame<'_>) {
+        if self.size.1 >= self.full_height { return self.draw_content(c,f); }
+        let view = Rect::new(0.0,0.0,W,self.size.1);
+        c.clipped(view,|c| c.transformed(0.0,0.0,1.0,0.0,-self.offset.get(),|c| self.draw_content(c,f)));
+        super::file_menu::scrollbar(c,view,self.offset.get(),self.full_height);
+    }
+
     fn hit(&self, x: f32, y: f32) -> Option<i32> {
+        if y<0.0 || y>=self.size.1 {return None;}
+        let y = y+self.offset.get();
         for i in 0..self.d.wins.len() {
             if self.win_close(i).contains(x, y) {
                 return Some(CLOSE_BASE + i as i32);
@@ -337,13 +358,35 @@ impl Content for JumpPanel {
             (Some(i), Dir::Up | Dir::Left) => i.saturating_sub(1),
             (Some(i), Dir::Down | Dir::Right) => (i + 1).min(n - 1),
         };
-        order.get(i).copied()
+        let id = *order.get(i)?;
+        let row = match id {
+            WIN_BASE..CLOSE_BASE => self.win_row(id as usize),
+            RECENT_BASE..ACT_BASE => self.recent_row((id-RECENT_BASE) as usize),
+            ACT_BASE..CLOSE_ALL => self.act_row((id-ACT_BASE) as usize),
+            _ => self.tail_row(usize::from(id==KILL && self.d.close.is_some())),
+        };
+        self.offset.set(menu_offset(self.offset.get(),row,self.size.1,self.full_height));
+        Some(id)
     }
+}
+
+fn menu_offset(offset:f32,r:Rect,h:f32,full:f32)->f32 {
+    super::file_menu::reveal(offset,r.y,r.h,h).clamp(0.0,full-h)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_short_screen_can_reach_the_last_action() {
+        let mut panel = JumpPanel::new(data(6,5), Side::Bottom, |_| {});
+        panel.fit((800.0,440.0));
+        assert_eq!(panel.nav(None,Dir::Last),Some(KILL));
+        let row = panel.tail_row(1);
+        assert!(panel.offset.get()>0.0);
+        assert_eq!(panel.hit(W/2.0,row.cy()-panel.offset.get()),Some(KILL));
+    }
 
     fn data(wins: usize, recent: usize) -> Data {
         Data {

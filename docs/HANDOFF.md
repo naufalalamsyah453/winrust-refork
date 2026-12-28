@@ -310,3 +310,7 @@ Branch `feat/winrust-dialog-media-zoom` memakai thumbnail Windows Shell untuk ga
 ## Menu bingkai jendela · 28 Desember 2026
 
 Branch `feat/window-capture-menu` menambahkan menu klik kanan pada bingkai aplikasi winrust-ui. Rekaman dan screenshot jendela menggunakan CreateForWindow tanpa fallback desktop. Uji visual tertunda. Periksa kontrol Stop, pemindahan antarmonitor, akhir rekaman saat resize, dan pengecualian saat berbagi layar. Pengaturan audio internal tetap mencakup seluruh sistem.
+
+## v0.8.72 · 28 Desember 2026
+
+Menu taskbar mendukung pemilihan jendela. Klik kanan bingkai pihak ketiga bergantung pada hasil WM_NCHITTEST. Hide/Allow dan ikon mata hanya untuk jendela winrust-ui. Periksa sisi kanan bingkai pada perubahan proteksi, capture saat broker gagal 0x800706BE, Ctrl+C, Print Screen dan screenshot berulang ketika merekam. Pengujian visual menunggu pengguna.

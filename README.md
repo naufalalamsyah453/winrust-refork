@@ -57,6 +57,7 @@
 | v0.8.47 | Several files can be picked again: the picker waits for the dialog's file view before deciding. After a choice the original dialog stays out of sight until it closes (it only returns when it asks something, such as replacing a file). |
 | v0.8.48 | Settings → About has a row that opens Windows Security's own exclusions page, so you can add one yourself. WinRust never adds, reads or changes an exclusion itself. |
 | v0.8.49 | Fixed that row: the click did nothing (its link scheme was not allow-listed). Reworded it around WinRust specifically, and it now names the exact folder to add. |
+| v0.8.72 | Taskbar capture actions, frame menus, capture recovery and faster screenshot dismissal. |
 | v0.8.71 | Right-click the WinRust title bar or border to record, screenshot or exclude a window from capture. |
 | v0.8.70 | WinRust Dialog media thumbnails and adjustable item sizes in Dialog and Explorer. |
 | v0.8.69 | Return focus to the requesting window after Open, Save As and folder selection. |
@@ -80,6 +81,13 @@
 | v0.8.55 | Start menu animation option (Zoom / Slide up from the bottom and back down). Minimize / restore animation now draws the window itself (`PrintWindow`), so windows lying on top of it no longer get frozen into the shrinking picture. |
 | v0.8.54 | The version the bar's panel and Settings show is now the newer of the updater's `version.txt` and the build itself: installing a release by hand no longer leaves the old number on screen. |
 | Next | Desktop checks of the COM file picker (events, customization), P3 and wider picker compatibility. Third-party notifications remain deferred. |
+
+### Changes in v0.8.72
+
+- Right-click a running app on the taskbar to choose a window for a screenshot or recording. Standard title bars and resize borders in compatible apps also show the WinRust menu. Custom client areas retain their own menus.
+- Protected WinRust windows show a crossed-out eye near the top left. Click it to allow capture again. Privacy changes refresh the frame and its shadow together.
+- Screenshot selection now releases input and removes the frozen overlay immediately. Print Screen saves on a worker thread.
+- For capture broker RPC failures including 0x800706BE, WinRust requests a frame directly from the selected window. Some third-party windows cannot render this way.
 
 ### Changes in v0.8.71
 
@@ -228,7 +236,7 @@ See the [full roadmap and manual test matrix](docs/full-replacement-roadmap.md) 
 
 ## Features
 
-**Window capture.** Right-click the title bar or resize border of a WinRust application. **Record this window** and **Screenshot this window** use Windows Graphics Capture for that window only. The usual screenshot destinations and recorder settings apply. System audio, if enabled, includes other apps. Stop with the recording control or Win+Shift+R. Moving the window keeps recording. Resizing, minimizing, closing or protecting it ends the recording.
+**Window capture.** Right-click the title bar or resize border of a WinRust application. **Record this window** and **Screenshot this window** target only the selected window through Windows Graphics Capture or a window-rendered fallback. The usual screenshot destinations and recorder settings apply. System audio, if enabled, includes other apps. Stop with the recording control or Win+Shift+R. Moving the window keeps recording. Resizing, minimizing, closing or protecting it ends the recording.
 
 **Hide from recording and screen sharing** excludes the current window from supported capture tools on Windows 10 version 2004 and later. Choose **Allow recording and screen sharing** to undo it. This setting lasts for the window's lifetime. Capture tools that ignore Windows display affinity may still show it.
 
