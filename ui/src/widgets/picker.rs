@@ -555,7 +555,7 @@ impl Picker {
         self.inset = 0.0;
         self.drawn = 0;
     }
-    fn navigate(&mut self, key: u32) {
+    fn scroll_key(&mut self, key: u32) {
         let lines = (self.rows / self.stride()).max(1);
         let end = self.visible.len().div_ceil(self.stride()).saturating_sub(lines) as f32;
         self.goal = match key {
@@ -763,8 +763,8 @@ impl Picker {
                 None
             }
             VIEW => { self.grid = !self.grid; self.jump(0); self.drop_band(); None }
-            PREV => { self.navigate(0x21); None }
-            NEXT => { self.navigate(0x22); None }
+            PREV => { self.scroll_key(0x21); None }
+            NEXT => { self.scroll_key(0x22); None }
             ACCEPT => self.accept(),
             i if row_index(i).is_some_and(|n|n<self.rows.max(self.drawn)) => {
                 if let Some(&n) = self.visible.get(self.first_item + row_index(i)?) {
@@ -811,7 +811,7 @@ impl Picker {
         }
         if !cx.alt && !mods.ctrl && !mods.shift && (0x21..=0x24).contains(&vk)
             && self.band_from.is_none() && !self.bar.dragging() {
-            self.navigate(vk);
+            self.scroll_key(vk);
             cx.invalidate();
             return (true, None);
         }
