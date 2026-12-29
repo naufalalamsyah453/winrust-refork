@@ -45,7 +45,8 @@ impl QuickPanel {
     }
 
     pub(super) fn geo(&self) -> Geo {
-        geo(self.sheet(), self.bright, self.device_w, self.lines().shown())
+        if self.android { return self.android_geo(self.sheet()); }
+        layout_geo(self.sheet(), self.bright, self.device_w, self.lines().shown(), false)
     }
 
     /// The output Windows plays through now: the name on the Sound card's button.
@@ -58,6 +59,7 @@ impl QuickPanel {
         let accent = Rgba::colorref(pal().accent);
         let g = self.geo();
         let sheet = self.sheet();
+        if self.android { self.header(c, f, &g, accent); }
 
         // A drag has to be seen at once: everything but the carried tile steps back (half as bright), and the slot the tile
         // would land in is marked, so the eye has the tile and its place and nothing else.
@@ -65,7 +67,7 @@ impl QuickPanel {
         let dim = f.tween(DRAG_FX, 1, f32::from(carried.is_some()), 120, EASE);
         let rest = 1.0 - 0.5 * dim;
         if dim > 0.01 {
-            let slot = grid_rect(cell(self.ghost));
+            let slot = self.slot_rect(self.ghost);
             c.fill(slot, 16.0, accent.alpha(0.12 * dim));
             c.ring(slot, 16.0, 1.5, accent.alpha(0.7 * dim));
         }
@@ -78,7 +80,7 @@ impl QuickPanel {
             let lift = f.tween(id, 8, f32::from(carried == Some(i)), 200, SPRING);
             let on = f32::from(tile.on);
             let t = sheet.tiles[i];
-            let compact = self.slide.open && self.page == Page::Main;
+            let compact = if self.android { r.h < 57.0 } else { self.slide.open && self.page == Page::Main };
             let (fg_t, chip_t, op_t) = (f.tween(id, 1, on, 300, EASE), f.tween(id, 2, on, 350, EASE), f.tween(id, 3, on, 350, EASE));
             let (reveal, turn) = (f.tween(id, 4, on, 350, SPRING), f.tween(id, 5, on, 300, SPRING));
             let icon_t = f.tween(id, 6, on, 300, EASE);
@@ -94,13 +96,16 @@ impl QuickPanel {
                     c.shadow(*r, radius, 10.0, 28.0, Rgba::css(0, 0, 0, 0.5 * lift));
                     c.fill(*r, radius, Rgba::pair(0x23_2733, 0xee_f0f5).alpha(0.94 * lift));
                 }
-                c.fill(*r, radius, Rgba::white(0.07 + 0.025 * hot));
+                c.fill(*r, radius, Rgba::white(if self.android { 0.12 + 0.06 * hot } else { 0.07 + 0.025 * hot }));
                 // `.fill`: a circle of the accent that grows from the chip, `clip-path` .35s spring, opacity .4 to 1; in the row
                 // it is `circle(30px at 18px 18px)`, enough to fill the whole 36 px square
                 let origin = (r.x + anim::lerp(27.0, 18.0, t), r.y + anim::lerp(26.0, 18.0, t));
-                c.fill_disc_in(*r, radius, origin, anim::lerp(140.0, 30.0, t) * reveal, brighter(accent.accent_fill(), 1.0 + 0.12 * hot).alpha(0.4 + 0.6 * op_t));
+                c.fill_disc_in(*r, radius, origin, anim::lerp(if self.android { 360.0 } else { 140.0 }, 30.0, t) * reveal, brighter(accent.accent_fill(), 1.0 + 0.12 * hot).alpha(0.4 + 0.6 * op_t));
                 // the chip: in the grid at the left, in the row the icon alone in the middle (its plate goes at once)
-                let chip = (if compact { r.cx() } else { r.x + 11.0 + 16.0 }, r.y + g.pad_top[i] + 16.0);
+                let chip = if self.android {
+                    let shift = if compact && i == 0 && t < 0.5 { 7.0 } else { 0.0 };
+                    (if compact { r.cx() - shift } else { r.x + 28.0 }, r.cy())
+                } else { (if compact { r.cx() } else { r.x + 11.0 + 16.0 }, r.y + g.pad_top[i] + 16.0) };
                 if !compact {
                     let on_chip = if style::light() { Rgba::pure_white(0.2) } else { Rgba::css(11, 18, 32, 0.14) }; // the chip of a tile that is on
                     c.circle(chip.0, chip.1, 16.0, Rgba::white(0.09).mix(on_chip, chip_t));
@@ -117,7 +122,20 @@ impl QuickPanel {
                 });
                 // the label and the chevron come back last and leave first
                 let shown = self.slide.labels[i].value(self.now);
-                if shown > 0.01 {
+                if self.android {
+                    if self.picked == Some(i) { c.ring(*r, radius, 2.0, INK); }
+                    if !self.editing && i == 0 && t < 0.5 {
+                        let arrow = android::more(*r);
+                        c.circle(arrow.cx(), arrow.cy(), 10.0, Rgba::white(0.18 * f.hover(MORE, 160, EASE)));
+                        c.icon(CHEVRON_RIGHT, (arrow.cx(), arrow.cy()), 14.0, 2.4, fg, 0.0);
+                    }
+                    if !compact && r.w > 108.0 {
+                        let w = r.w - 54.0 - if i == 0 { 32.0 } else { 8.0 };
+                        let y = r.cy() - if tile.status.is_empty() { 9.0 } else { 17.0 };
+                        c.text_fit(label(i), Rect::new(r.x + 52.0, y, w, 18.0), Font::new(13.0, 600), fg, Align::Start);
+                        c.text_fit(&tile.status, Rect::new(r.x + 52.0, y + 18.0, w, 16.0), Font::new(12.0, 400), fg.fade(0.82), Align::Start);
+                    }
+                } else if shown > 0.01 {
                     c.faded(shown, |c| {
                         c.transformed(0.0, 0.0, 1.0, 0.0, 6.0 * (1.0 - shown), |c| {
                             if i == 0 {
@@ -173,12 +191,25 @@ impl QuickPanel {
         c.text(&num, g.vol_num, Font::new(13.0, 600).tabular(), DIM.mix(MUTED, mute_t), Align::End);
         if let Some(b) = self.st.bright {
             c.icon(SUN, (g.bright_icon.cx(), g.bright_icon.cy()), 19.0, 2.0, INK, 0.0);
-            slider(c, f, BRIGHT, g.bright, b as f32 / 100.0, accent);
+            if self.android {
+                let r = g.bright;
+                let value = if f.press == Some(BRIGHT) { self.bright_v } else { b };
+                let x = r.x + 14.0 + (r.w - 28.0) * value.clamp(0, 100) as f32 / 100.0;
+                c.fill(r, 10.0, Rgba::white(0.12));
+                c.fill(Rect::new(r.x, r.y, x-r.x, r.h), 7.0, accent.accent_fill());
+                c.fill(Rect::new(x-2.0, r.y-3.0, 4.0, r.h+6.0), 2.0, INK);
+            } else {
+                slider(c, f, BRIGHT, g.bright, b as f32 / 100.0, accent);
+            }
             c.text(&format!("{b}%"), g.bright_num, Font::new(13.0, 600).tabular(), DIM, Align::End);
         }
 
         // the player
-        c.fill(g.media, 16.0, Rgba::white(0.07));
+        if self.android {
+            c.fill(g.media, 26.0, accent.accent_fill().fade(0.18));
+        } else {
+            c.fill(g.media, 16.0, Rgba::white(0.07));
+        }
         let text_w = g.buttons[0].x - g.media.x - 16.0 - 8.0;
         match &self.st.media {
             Some(m) => {
@@ -200,13 +231,30 @@ impl QuickPanel {
             let live = self.st.media.is_some();
             let hot = if live { f.hover(MEDIA + j as i32, 250, EASE) } else { 0.0 };
             c.fill(Rect::new(r.x, r.y, r.w, r.h), 20.0, Rgba::white(0.1 * hot));
-            let ink = if live { INK } else { DIM };
+            let main = self.android && live && j == 1;
+            if main { c.fill(*r, if playing { 14.0 } else { 20.0 }, accent.accent_fill()); }
+            let ink = if main { ON_ACCENT } else if live { INK } else { DIM };
             c.glyph(d, (r.cx(), r.cy()), 17.0, ink);
             c.icon(d, (r.cx(), r.cy()), 17.0, 2.0, ink, 0.0);
         }
 
+        if self.android && self.power_menu {
+            for (id, r, title) in android::actions(g) {
+                c.fill(r, 18.0, Rgba::white(0.08 + 0.1 * f.hover(id, 140, EASE)));
+                c.text(title, r, Font::new(13.0, 600), if id == SHUT_DOWN { RED } else { INK }, Align::Center);
+            }
+            return;
+        }
+        if self.android {
+            let r = android::edit(g);
+            c.circle(r.cx(), r.cy(), 18.0, Rgba::white(0.08 + 0.1 * f.hover(EDIT_TILES, 140, EASE)));
+            c.icon(if self.editing { CHECK } else { "M4 16l12-12 4 4-12 12H4zM14 6l4 4" }, (r.cx(), r.cy()), 17.0, 2.0, INK, 0.0);
+            if self.editing {
+                c.text_fit(if self.picked.is_some() { "Choose destination" } else { "Select or drag a tile" }, Rect::new(PAD, r.y, r.x-PAD-6.0, r.h), Font::new(13.0, 500), INK, Align::Start);
+            }
+        }
         // the footer: the battery, the gear
-        if let Some((pct, ac)) = self.st.battery {
+        if let Some((pct, ac)) = self.st.battery.filter(|_| !self.editing) {
             let ink = if ac { GREEN } else if pct <= 15 { RED } else { DIM };
             battery(c, Rect::new(g.foot.x + 6.0, g.foot.cy() - 6.5, 24.0, 13.0), pct, ink);
             c.text(&format!("{pct}%"), Rect::new(g.foot.x + 6.0 + 24.0 + 8.0, g.foot.y, 60.0, g.foot.h), Font::new(13.0, 400), ink, Align::Start);

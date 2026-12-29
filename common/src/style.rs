@@ -201,7 +201,7 @@ pub static SHOW_RESTART: Flag = Flag::new("show-restart.txt", true);
 pub static SHOW_SHUTDOWN: Flag = Flag::new("show-shutdown.txt", true);
 pub static BAR_BUTTONS: [&Flag; 6] = [&SHOW_GEAR, &SHOW_SEARCH, &SHOW_TASKVIEW, &SHOW_INPUT_LANGUAGE, &SHOW_RESTART, &SHOW_SHUTDOWN];
 /// Every switch above, for a reset and for the renderer's scratch folder.
-pub static FLAGS: [&Flag; 20] = [&ADAPTIVE_TRANSFER, &ROUND_CAPTION, &ISLAND, &ISLAND_NOTCH, &ISLAND_THIN, &PRTSC_REGION, &ALTTAB_HOVER, &PREVIEW_ON_CLICK, &NEVER_COMBINE, &CPU_WIDGET, &RAM_WIDGET, &LOAD_GRAPH, &TRAY_OTHER_MONITORS, &SHOW_GEAR, &SHOW_SEARCH, &SHOW_TASKVIEW, &SHOW_INPUT_LANGUAGE, &SHOW_RESTART, &SHOW_SHUTDOWN, &SHOW_KILL];
+pub static FLAGS: [&Flag; 22] = [&ANDROID_QS, &PANEL_SLIDE, &ADAPTIVE_TRANSFER, &ROUND_CAPTION, &ISLAND, &ISLAND_NOTCH, &ISLAND_THIN, &PRTSC_REGION, &ALTTAB_HOVER, &PREVIEW_ON_CLICK, &NEVER_COMBINE, &CPU_WIDGET, &RAM_WIDGET, &LOAD_GRAPH, &TRAY_OTHER_MONITORS, &SHOW_GEAR, &SHOW_SEARCH, &SHOW_TASKVIEW, &SHOW_INPUT_LANGUAGE, &SHOW_RESTART, &SHOW_SHUTDOWN, &SHOW_KILL];
 
 /// Which windows get an app button on a bar, when there are several (%ProgramData%\WinRustpps-on.txt: `all` / `here`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -258,6 +258,8 @@ static ACCENT: Choice = Choice::new("accent.txt");
 static ALL_BARS: Choice = Choice::new("all-bars.txt");
 static APPS_ON: Choice = Choice::new("apps-on.txt");
 static OTHER_BARS: Choice = Choice::new("other-bars.txt");
+pub static ANDROID_QS: Flag = Flag::new("android-control-center.txt", false);
+pub static PANEL_SLIDE: Flag = Flag::new("taskbar-panel-slide.txt", false);
 static START_MOTION: Choice = Choice::new("start-motion.txt");
 static DESK_MENU: Choice = Choice::new("desk-menu.txt");
 

@@ -183,3 +183,13 @@ fn popup_frame_couples_shadow_opacity_and_reuses_resting_texture() {
     assert!(rest.shadow.0 + rest.shadow.2 >= rest.win.0 + rest.win.2);
     assert!(rest.shadow.1 + rest.shadow.3 >= rest.win.1 + rest.win.3);
 }
+
+#[test]
+fn slide_follows_each_taskbar_edge_without_scaling() {
+    for (side, offset) in [(Side::Bottom, (0.0, 56.0)), (Side::Left, (-56.0, 0.0)), (Side::Right, (56.0, 0.0))] {
+        let (entry, exit) = slide_motion(side);
+        assert_eq!((entry.from.dx, entry.from.dy), offset);
+        assert_eq!((exit.to.dx, exit.to.dy), offset);
+        assert_eq!((entry.from.k, exit.to.k), (1.0, 1.0));
+    }
+}

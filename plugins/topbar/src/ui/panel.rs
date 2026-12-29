@@ -236,6 +236,10 @@ impl Look {
 
 /// A panel. Coordinates in every method are DIPs from the top left corner of the panel's box.
 pub trait Content {
+    fn taskbar_slide(&self) -> bool {
+        matches!(self.id(), Id::Tray | Id::Lang | Id::Search | Id::Qs | Id::Cal | Id::Bar |
+            Id::Jump | Id::Preview | Id::Alarms)
+    }
     fn id(&self) -> Id;
     fn look(&self) -> Look;
     fn entry(&self) -> Entry {
@@ -433,6 +437,7 @@ pub struct Popup {
     content: Box<dyn Content>,
     id: Id,
     look: Look,
+    sliding: bool,
     entry: Entry,
     exit: Exit,
     scale: f32,
@@ -532,7 +537,8 @@ impl Popup {
         let at = place_box(&anchor, (bw, bh), place, s);
         let b = anchor.button;
         content.placed(Rect::new((b.0 - at.0) as f32 / s, (b.1 - at.1) as f32 / s, (b.2 - b.0) as f32 / s, (b.3 - b.1) as f32 / s), anchor.side);
-        let (entry, exit) = (content.entry(), content.exit());
+        let sliding = content.taskbar_slide() && style::PANEL_SLIDE.get();
+        let (entry, exit) = if sliding { slide_motion(anchor.side) } else { (content.entry(), content.exit()) };
         // the room the motion needs around the box
         let origin = |o: Origin| match o {
             Origin::Frac(fx, fy) => (fx * size.0, fy * size.1),
@@ -569,6 +575,7 @@ impl Popup {
             id: content.id(),
             content,
             look,
+            sliding,
             entry,
             exit,
             scale: s,
@@ -884,7 +891,7 @@ impl Popup {
             return false;
         }
         let p = self.entry_progress(now);
-        self.exit = self.content.exit(); // a panel with pages leaves from the size it has now
+        if !self.sliding { self.exit = self.content.exit(); } // a panel with pages leaves from the size it has now
         self.closing = Some((now, p));
         self.hover = None;
         self.press = None;
@@ -1262,3 +1269,14 @@ fn place_in_monitor(a: &Anchor, (w, h): (i32, i32), p: Place, s: f32) -> (i32, i
 
 #[cfg(test)]
 mod tests;
+
+fn slide_motion(side: Side) -> (Entry, Exit) {
+    let (dx, dy) = match side {
+        Side::Bottom => (0.0, 56.0),
+        Side::Left => (-56.0, 0.0),
+        Side::Right => (56.0, 0.0),
+    };
+    let pose = Pose { dx, dy, opacity: 0.0, ..Pose::REST };
+    (Entry { from: pose, dur: 300, ..Entry::pop() },
+     Exit { to: pose, dur: 180, ease: anim::EXIT, origin: Origin::Button })
+}

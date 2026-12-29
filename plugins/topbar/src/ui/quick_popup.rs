@@ -26,6 +26,7 @@ use super::panel::{Along, Button, Content, Cx, Dir, Entry, Frame, Id, Look, Orig
 use super::qs_order::{self, Order};
 use winrust_common::style::{self, Side, pal};
 
+mod android;
 mod draw;
 mod order;
 mod wifi;
@@ -44,6 +45,10 @@ const VOL: i32 = 21;
 const BRIGHT: i32 = 22;
 const DEVICE: i32 = 23;
 const MEDIA: i32 = 24; // 24 previous, 25 play / pause, 26 next
+const EDIT_TILES: i32 = 29;
+const REBOOT: i32 = 30;
+const SHUT_DOWN: i32 = 31;
+const POWER_OPTIONS: i32 = 28;
 const GEAR: i32 = 27;
 /// Not an item: the key of the tweens that belong to a drag as a whole (the dimming of everything but the dragged tile).
 const DRAG_FX: i32 = 60;
@@ -277,6 +282,7 @@ pub trait Host {
     fn reorder(&mut self, _order: &Order) {}
     fn volume(&mut self, percent: i32);
     fn mute(&mut self);
+    fn confirm_power(&mut self, _restart: bool, _cx: &mut Cx) {}
     /// Makes device `id` the one Windows plays through (`input` false) or records with.
     fn audio_set(&mut self, input: bool, id: &str);
     /// Brightness follows the knob; `done` once it is let go (the screen is set then).
@@ -358,7 +364,12 @@ struct Geo {
 }
 
 /// `list_h` is the height of the list when it is all shown (`Lines::height`).
+#[cfg(test)]
 fn geo(sh: Sheet, has_bright: bool, device_w: f32, list_h: f32) -> Geo {
+    layout_geo(sh, has_bright, device_w, list_h, false)
+}
+
+fn layout_geo(sh: Sheet, has_bright: bool, device_w: f32, list_h: f32, android: bool) -> Geo {
     let tiles = std::array::from_fn(|i| {
         // in the row a tile stands at its slot's number, which is what its column and row add up to
         let (grid, row) = (grid_rect(sh.at[i]), Rect::new(PAD + (sh.at[i].0 + 3.0 * sh.at[i].1) * 40.0, PAD, 36.0, 36.0));
@@ -368,11 +379,15 @@ fn geo(sh: Sheet, has_bright: bool, device_w: f32, list_h: f32) -> Geo {
     let radius = std::array::from_fn(|i| anim::lerp(16.0, 11.0, sh.tiles[i]));
     let pad_top = std::array::from_fn(|i| anim::lerp(10.0, 2.0, sh.tiles[i]));
     // the strip is 274 high as a grid and 36 as a row; the card follows it, 8 below
-    let y = PAD + anim::lerp(3.0 * TILE_H + 2.0 * GAP, 36.0, sh.grid) + GAP;
+    let y = if android {
+        android::top(has_bright) + anim::lerp(196.0, 36.0, sh.grid) + GAP
+    } else {
+        PAD + anim::lerp(3.0 * TILE_H + 2.0 * GAP, 36.0, sh.grid) + GAP
+    };
     // the card: padding 10 12 12 and 8 between; the list's box takes its height and cancels its 8 of margin while it is empty
     let shown = (list_h + GAP) * sh.list;
     let sound_y = y + 10.0 + shown;
-    let h = 10.0 + shown + 26.0 + GAP + 32.0 + if has_bright { GAP + 32.0 } else { 0.0 } + 12.0;
+    let h = 10.0 + shown + 26.0 + GAP + 32.0 + if has_bright && !android { GAP + 32.0 } else { 0.0 } + 12.0;
     let sound = Rect::new(PAD, y, INNER, h);
     let (x0, x1) = (sound.x + 12.0, sound.x + sound.w - 12.0);
     let wrap = Rect::new(x0, y + 10.0, x1 - x0, list_h * sh.list);
@@ -384,7 +399,10 @@ fn geo(sh: Sheet, has_bright: bool, device_w: f32, list_h: f32) -> Geo {
     };
     let (mute, vol, vol_num) = row(sound_y + 26.0 + GAP);
     let (bright_icon, bright, bright_num) = row(sound_y + 26.0 + GAP + 32.0 + GAP);
-    let media = Rect::new(PAD, y + h + GAP, INNER, 58.0);
+    let (bright_icon, bright, bright_num) = if android {
+        row(PAD + 44.0)
+    } else { (bright_icon, bright, bright_num) };
+    let media = Rect::new(PAD, y + h + GAP, INNER, if android { 80.0 } else { 58.0 });
     let buttons = std::array::from_fn(|i| Rect::new(media.x + media.w - 8.0 - 40.0 * (3 - i) as f32, media.cy() - 20.0, 40.0, 40.0));
     let foot = Rect::new(PAD, media.y + media.h + GAP, INNER, 40.0);
     let gear = Rect::new(foot.x + foot.w - 40.0, foot.y, 40.0, 40.0);
@@ -560,6 +578,10 @@ struct Held {
 }
 
 pub struct QuickPanel {
+    android: bool,
+    editing: bool,
+    picked: Option<usize>,
+    power_menu: bool,
     host: Box<dyn Host>,
     side: Side,
     page: Page,
@@ -611,6 +633,8 @@ impl QuickPanel {
         let wf = host.wifi();
         ON_WIFI.set(wifi);
         let mut panel = Self {
+            android: style::ANDROID_QS.get(),
+            editing: false, picked: None, power_menu: false,
             bright: st.bright.is_some(),
             bright_v: st.bright.unwrap_or(0),
             host,
@@ -647,7 +671,7 @@ impl QuickPanel {
     #[must_use]
     pub fn dragging(mut self, tile: usize, to: usize, t: f32) -> Self {
         let Some(from) = qs_order::slot_of(&self.order, &self.present, tile) else { return self };
-        let (a, b) = (grid_rect(cell(from)), grid_rect(cell(to.min(8))));
+        let (a, b) = (self.slot_rect(from), self.slot_rect(to.min(8)));
         if self.grab(tile as i32, a.cx(), a.cy()) {
             self.drag(tile as i32, anim::lerp(a.cx(), b.cx(), t), anim::lerp(a.cy(), b.cy(), t));
         }
@@ -685,6 +709,9 @@ impl QuickPanel {
         if to == Page::Wifi {
             self.host.wifi_open();
         }
+        self.editing = false;
+        self.picked = None;
+        self.power_menu = false;
         self.page = to;
         self.slide.set(false, self.now, true); // the Wi-Fi page has the panel at its first size
         self.flip = Some((0, dir));
@@ -734,7 +761,7 @@ impl Content for QuickPanel {
     /// when the panel opens.
     fn max_size(&mut self, _g: &mut Gfx) -> Option<(f32, f32)> {
         let lines = self.lines();
-        Some((W, geo(Sheet::OPEN, self.bright, self.device_w, lines.shown()).height.max(self.geo().height)))
+        Some((W, layout_geo(Sheet::OPEN, self.bright, self.device_w, lines.shown(), self.android).height.max(self.geo().height)))
     }
 
     /// The panel takes the height the strip and the list have got to: the list opens and closes here, at the time of the frame.
@@ -770,6 +797,7 @@ impl Content for QuickPanel {
         let present = self.shown();
         if present != std::mem::replace(&mut self.present, present) {
             self.cancel();
+            self.picked = None;
             self.arrange(true);
         }
         // a page that has just been chosen starts sliding now
@@ -798,10 +826,18 @@ impl Content for QuickPanel {
         match self.page {
             Page::Main => {
                 let g = self.geo();
+                if self.power_menu && !g.foot.contains(x, y) { return Some(DISMISS); }
+                if self.android && g.foot.contains(x, y) {
+                    if android::power(&g).contains(x, y) { return Some(POWER_OPTIONS); }
+                    if self.power_menu {
+                        return android::actions(&g).into_iter().find(|(_, r, _)| r.contains(x,y)).map(|(id, ..)| id);
+                    }
+                    if android::edit(&g).contains(x,y) { return Some(EDIT_TILES); }
+                }
                 if let Some(i) = (0..9).find(|&i| self.present[i] && g.tiles[i].contains(x, y)) {
                     // the chevron of the Wi-Fi tile is only there while the tile is a tile
-                    let more = Rect::new(g.tiles[0].x + g.tiles[0].w - 11.0 - 14.0 - 10.0, g.tiles[0].y + 10.0, 34.0, 32.0);
-                    return Some(if i == 0 && self.sheet().tiles[0] < 0.5 && more.contains(x, y) { MORE } else { i as i32 });
+                    let more = if self.android { android::more(g.tiles[0]) } else { Rect::new(g.tiles[0].x + g.tiles[0].w - 11.0 - 14.0 - 10.0, g.tiles[0].y + 10.0, 34.0, 32.0) };
+                    return Some(if !self.editing && i == 0 && self.sheet().tiles[0] < 0.5 && more.contains(x, y) { MORE } else { i as i32 });
                 }
                 // the devices (a line that is not yet, or no longer, in the box of the list is not there to be pointed at)
                 if g.wrap.contains(x, y) {
@@ -868,7 +904,24 @@ impl Content for QuickPanel {
             }
             return;
         }
+        if self.power_menu && b == Button::Right { self.power_menu = false; return; }
         if b == Button::Right {
+            if self.android && self.page == Page::Main {
+                match id {
+                    0 | MORE => self.go(Page::Wifi),
+                    1 => self.host.settings("ms-settings:bluetooth", cx),
+                    2 => self.host.settings("ms-settings:network-airplanemode", cx),
+                    3 => self.host.settings("ms-settings:easeofaccess", cx),
+                    4 => self.host.settings("ms-settings:powersleep", cx),
+                    5 => self.host.settings("ms-settings:colors", cx),
+                    6 => self.host.settings("ms-settings:network-mobilehotspot", cx),
+                    7 => self.host.settings("ms-settings:nightlight", cx),
+                    8 | BRIGHT => self.host.settings("ms-settings:display", cx),
+                    VOL | MUTE => self.host.settings("ms-settings:sound", cx),
+                    _ => {}
+                }
+                return;
+            }
             // the context menu of a network
             if (NET..NET + LISTED).contains(&id) {
                 self.ctx = self.wifi.nets.get((id - NET) as usize).map(|n| n.ssid.clone());
@@ -880,8 +933,15 @@ impl Content for QuickPanel {
         if b != Button::Left {
             return;
         }
+        if self.power_menu && !matches!(id, REBOOT | SHUT_DOWN | POWER_OPTIONS) { self.power_menu = false; return; }
         match id {
-            0..=8 => self.host.tile(id as usize, cx),
+            0..=8 => self.activate_tile(id as usize, cx),
+            EDIT_TILES if self.android => {
+                self.editing = !self.editing;
+                self.picked = None;
+                if self.slide.open { self.toggle = true; }
+            }
+            REBOOT | SHUT_DOWN if self.power_menu => self.host.confirm_power(id == REBOOT, cx),
             MORE => self.go(Page::Wifi),
             MUTE => self.host.mute(),
             DEVICE => self.toggle = true,
@@ -892,6 +952,11 @@ impl Content for QuickPanel {
                 if let Some(dev) = (if input { &audio.inputs } else { &audio.outputs }).get(n) {
                     self.host.audio_set(input, &dev.id);
                 }
+            }
+            POWER_OPTIONS if self.android => {
+                self.power_menu = !self.power_menu;
+                self.editing = false;
+                self.picked = None;
             }
             GEAR => self.host.settings("ms-settings:", cx),
             m if (MEDIA..MEDIA + 3).contains(&m) => {
@@ -922,6 +987,7 @@ impl Content for QuickPanel {
 
     /// A tile is not clicked when the button goes down on it: it may be on its way to another slot.
     fn grab(&mut self, id: i32, x: f32, y: f32) -> bool {
+        if self.power_menu { return false; }
         let Some(tile) = usize::try_from(id).ok().filter(|&i| i < 9 && self.page == Page::Main) else { return false };
         let Some(from) = qs_order::slot_of(&self.order, &self.present, tile) else { return false };
         self.held = Some(Held { tile, press: (x, y), at: (x, y), from, to: from, live: false, over: false });
@@ -961,6 +1027,7 @@ impl Content for QuickPanel {
         let to = match dir {
             Dir::Left => slot.checked_sub(1),
             Dir::Right => Some(slot + 1).filter(|&s| s < n),
+            Dir::Up | Dir::Down if grid && self.android => self.vertical_slot(slot, dir),
             Dir::Up if grid => slot.checked_sub(3),
             Dir::Down if grid => Some(slot + 3).filter(|&s| s < n),
             _ => None,
@@ -992,6 +1059,12 @@ impl Content for QuickPanel {
         const BACKSPACE: u32 = 0x08;
         const RETURN: u32 = 0x0D;
         const ESCAPE: u32 = 0x1B;
+        if vk == ESCAPE && (self.editing || self.power_menu) {
+            self.editing = false;
+            self.picked = None;
+            self.power_menu = false;
+            return true;
+        }
         if self.ctx.is_some() && vk == ESCAPE {
             self.ctx = None;
             return true;
@@ -1032,6 +1105,14 @@ impl Content for QuickPanel {
 
     /// The tiles in their row have no labels: the tooltip says which is which (`title` in the mockup).
     fn tip(&self, id: i32) -> Option<(String, Rect)> {
+        if self.android && self.page == Page::Main {
+            if id == POWER_OPTIONS { return Some(("Power menu".into(), android::power(&self.geo()))); }
+            if id == EDIT_TILES { return Some(("Reorder quick controls".into(), android::edit(&self.geo()))); }
+            if (0..9).contains(&id) {
+                let i = id as usize;
+                return Some((label(i).into(), self.geo().tiles[i]));
+            }
+        }
         if id == RESCAN && self.page == Page::Wifi {
             return Some((t!("Искать сети заново", "Search for networks again", ja: "ネットワークを再検索", pt: "Procurar redes novamente", zh: "重新搜索网络").to_string(), Self::rescan_rect()));
         }
@@ -1042,9 +1123,22 @@ impl Content for QuickPanel {
     fn nav(&self, from: Option<i32>, dir: Dir) -> Option<i32> {
         let order: Vec<i32> = match self.page {
             Page::Main => {
+                if self.power_menu {
+                    return Some(match (from, dir) {
+                        (_, Dir::Last) => POWER_OPTIONS,
+                        (Some(REBOOT), Dir::Right | Dir::Down) | (Some(POWER_OPTIONS), Dir::Left | Dir::Up) => SHUT_DOWN,
+                        (Some(SHUT_DOWN), Dir::Right | Dir::Down) => POWER_OPTIONS,
+                        _ => REBOOT,
+                    });
+                }
                 let devices = self.lines().lines.into_iter().map(|(l, ..)| l.id()).filter(|&id| id >= 0 && self.slide.open);
                 // the tiles in the order they stand in, so the arrows go where the eye goes
-                qs_order::visible(&self.order, &self.present).into_iter().map(|i| i as i32).chain([MORE, DEVICE]).chain(devices).chain([MUTE, VOL]).chain(self.bright.then_some(BRIGHT)).chain([MEDIA, MEDIA + 1, MEDIA + 2, GEAR]).collect()
+                let tiles = qs_order::visible(&self.order, &self.present).into_iter().map(|i| i as i32);
+                if self.android && self.editing {
+                    tiles.chain([EDIT_TILES]).collect()
+                } else {
+                tiles.chain([MORE, DEVICE]).chain(devices).chain([MUTE, VOL]).chain(self.bright.then_some(BRIGHT)).chain([MEDIA, MEDIA + 1, MEDIA + 2, GEAR]).chain(self.android.then_some(EDIT_TILES)).chain(self.android.then_some(POWER_OPTIONS)).collect()
+                }
             }
             Page::Wifi => {
                 let (card, _, rows) = self.layout();
