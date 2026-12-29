@@ -388,6 +388,7 @@ impl qp::Host for Live {
                 read_nets();
             } else {
                 crate::quick::refresh();
+                crate::quick::refresh_media();
                 if now.saturating_sub(self.audio_at) >= 3000 {
                     read_audio_soon();
                     self.audio_at = now;
@@ -428,7 +429,7 @@ impl qp::Host for Live {
             tiles,
             vol: (vol >= 0).then_some((vol, muted)),
             bright: (b >= 0).then_some(b),
-            media: crate::quick::MEDIA.lock().unwrap().clone().map(|m| qp::Media { title: m.title, artist: m.artist, playing: m.playing }),
+            media: crate::quick::current_media(),
             battery: (pct >= 0).then_some((pct, ac)),
             audio: Rc::clone(&self.audio),
         }
@@ -656,6 +657,7 @@ unsafe fn build(key: i32, wifi: bool) -> Option<(Box<dyn ui::panel::Content>, ui
 
 /// What the panel needs read before it opens (its size depends on the brightness row).
 unsafe fn prepare() {
+    crate::quick::refresh_media();
     read_brightness();
     read_nets();
     crate::quick::refresh();

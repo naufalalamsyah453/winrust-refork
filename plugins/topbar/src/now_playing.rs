@@ -100,9 +100,25 @@ impl Drop for Heard {
     }
 }
 
+/// Each media worker owns one Windows Runtime initialization for its entire lifetime.
+pub(crate) struct MediaRuntime;
+impl MediaRuntime {
+    pub(crate) fn init() -> Option<Self> {
+        use windows::Win32::System::WinRT::{RoInitialize, RO_INIT_MULTITHREADED};
+        // SAFETY: only called on fresh media worker threads.
+        unsafe { RoInitialize(RO_INIT_MULTITHREADED).ok()?; }
+        Some(Self)
+    }
+}
+impl Drop for MediaRuntime {
+    fn drop(&mut self) {
+        // SAFETY: paired with successful initialization on this worker.
+        unsafe { windows::Win32::System::WinRT::RoUninitialize() };
+    }
+}
+
 fn listen(tx: &Sender<Ask>, rx: &Receiver<Ask>, run: u64, hwnd: isize, msg: u32) {
-    // SAFETY: COM for this thread.
-    unsafe { _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED) };
+    let Some(_runtime) = MediaRuntime::init() else { return };
     // (right after the sign-in the service may not be there yet)
     let manager = loop {
         if let Some(m) = Manager::RequestAsync().ok().and_then(|a| a.join().ok()) {
@@ -137,7 +153,6 @@ fn listen(tx: &Sender<Ask>, rx: &Receiver<Ask>, run: u64, hwnd: isize, msg: u32)
             let mut now = NOW.lock().unwrap();
             if RUN.load(Relaxed) != run { break; }
             // Publish only from the current listener, never from one that was stopped.
-            *crate::quick::MEDIA.lock().unwrap() = track.as_ref().map(|t| crate::quick::Media { title: t.title.clone(), artist: t.artist.clone(), playing: t.playing });
             now.clone_from(&track);
         }
         // SAFETY: a message to a window of ours; one that is gone gets nothing.

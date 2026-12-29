@@ -157,7 +157,9 @@ pub struct Tile {
 }
 
 /// What plays now.
+#[derive(Clone, Default)]
 pub struct Media {
+    pub controls: bool,
     pub title: String,
     pub artist: String,
     pub playing: bool,
@@ -960,7 +962,7 @@ impl Content for QuickPanel {
             }
             GEAR => self.host.settings("ms-settings:", cx),
             m if (MEDIA..MEDIA + 3).contains(&m) => {
-                if self.st.media.is_some() {
+                if self.st.media.as_ref().is_some_and(|m| m.controls) {
                     self.host.media((m - MEDIA) as u8);
                 }
             }
