@@ -268,6 +268,8 @@ impl App for Tm {
         match msg {
             MSG_START => {
                 if !self.hidden_start {
+                    // First activation happens after the host creates the visible window.
+                    if !self.is_demo() && !self.away { winrust_common::fg::force(self.hwnd as _); }
                     cx.invalidate();
                 }
                 cx.wake_in(if self.hidden_start { 5000 } else { 1000 });

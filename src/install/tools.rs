@@ -77,13 +77,24 @@ pub(crate) fn wz_installed() -> bool {
     disk::exe_in(&program_files()).is_some()
 }
 
+pub(crate) fn install_settings_link(title:&str, args:&str)->Result<(),String>{
+    let exe=st_dir().join("rust-settings.exe");
+    if !exe.is_file(){return Err("Install rust-settings first.".into())}
+    shortcut(&start_lnk(title),&exe,args)
+}
+pub(crate) fn remove_settings_link(title:&str)->Result<(),String>{
+    match fs::remove_file(start_lnk(title)) {
+        Ok(())=>Ok(()),Err(e) if e.kind()==std::io::ErrorKind::NotFound=>Ok(()),Err(e)=>Err(e.to_string())
+    }
+}
+
 pub(crate) fn st_install() -> Result<(), String> {
     tool_install("rust-settings.exe", &st_dir(), Some("WinRust Settings"))?;
     // Explicit opt-in registration is separate: the host is installed with
     // Settings, but no browser registry keys or consent settings are changed.
     tool_install("winrust-firefox-host.exe",&st_dir(),None)?;
     tool_install("winrust-dialog-compat.exe",&st_dir(),None)?;
-    soft("DirectX Diagnostics shortcut was not created",shortcut(&start_lnk("WinRust DirectX Diagnostics"),&st_dir().join("rust-settings.exe"),"--directx-diagnostics"));
+
     Ok(())
 }
 
@@ -100,7 +111,7 @@ pub(crate) fn st_uninstall() -> Result<(), String> {
         }
         let _ = fs::remove_file(&policy);
     }
-    let _=fs::remove_file(start_lnk("WinRust DirectX Diagnostics"));
+    for tool in PLUGINS.iter().filter(|p|SETTINGS_TOOLS.contains(&p.name)){(tool.actions.1)()?;}
     winrust_common::proc::kill_exe(&st_dir().join("winrust-firefox-host.exe"));
     winrust_common::proc::kill_exe(&st_dir().join("winrust-dialog-compat.exe"));
     let removed = tool_remove("rust-settings.exe", &st_dir(), Some("WinRust Settings")); // also ends the night-light helper (same exe)

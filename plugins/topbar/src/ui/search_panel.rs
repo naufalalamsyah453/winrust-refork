@@ -531,6 +531,9 @@ fn split_args(args: &str) -> Vec<String> {
 /// Runs a command the way the Run box does: environment variables expanded, a bare name looked up on PATH, the arguments passed on.
 fn run_command(cmd: &str, admin: bool) {
     let (exe, args) = split_command(&crate::expand_env(cmd), |p| std::path::Path::new(p).exists());
+    if !admin && winrust_common::files::route_explorer(&exe, &args) {
+        return;
+    }
     // SAFETY: a lookup on PATH.
     let target = unsafe { crate::resolve_cmd(&exe) };
     let start = match winrust_common::launch::settings_tool_command(&exe, &args)

@@ -102,6 +102,10 @@ unsafe fn activate_app(aumid: &str) -> bool {
 pub(crate) unsafe fn open(path: &[u16]) {
     let n = path.iter().position(|&c| c == 0).unwrap_or(path.len());
     let p = String::from_utf16_lossy(&path[..n]);
+    if p.eq_ignore_ascii_case("windowsdefender:") || p.to_ascii_lowercase().starts_with("shell:appsfolder\\microsoft.sechealthui_") {
+        return winrust_common::settings::open("windowsdefender:");
+    }
+    if winrust_common::files::route_explorer(&p,""){return}
     if p.to_lowercase().ends_with(".lnk") {
         bump(&p);
         // the pin of a Steam game is started by Steam, as its Start entry is: the game's own exe often fails outside it
@@ -113,13 +117,13 @@ pub(crate) unsafe fn open(path: &[u16]) {
         return winrust_common::settings::open(&p); // needs Explorer as shell: it is started for the time Settings is open
     }
     // rust-explorer replaces Explorer: its pin, a folder and an explorer.exe command line open in it, not in a second file manager
-    if let Some(exe) = file_manager::replacement()
-        && let Some(target) = file_manager::target(&p, &exe)
+    let replacement = winrust_common::replacement_file_manager().or_else(file_manager::replacement);
+    if let Some(exe) = replacement.as_ref()
+        && let Some(target) = file_manager::target(&p, exe)
     {
         AllowSetForegroundWindow(ASFW_ANY); // its window comes to the front
-        if target.launch(&exe) {
-            return;
-        }
+        if !target.launch(exe) {apps::note("WinRust Explorer could not open this location.");}
+        return;
     }
     // Store (MSIX) apps: by app id through the activation manager. A path into the protected package folder ("no app
     // associated") and shell:AppsFolder via explorer ("class not registered" when Explorer is not the shell) both fail.
@@ -127,6 +131,9 @@ pub(crate) unsafe fn open(path: &[u16]) {
     if let Some(id) = aumid {
         // Windows' Settings app does not start without Explorer as the shell: the same way as ms-settings: (WinRust
         // Settings when installed, else Explorer lent for the time Settings is open)
+        if id.to_ascii_lowercase().starts_with("microsoft.sechealthui_"){
+            return winrust_common::settings::open("windowsdefender:");
+        }
         if is_windows_settings(&id) {
             return winrust_common::settings::open("ms-settings:");
         }
@@ -136,7 +143,7 @@ pub(crate) unsafe fn open(path: &[u16]) {
             // SAFETY: COM is initialised for this thread alone and released before it ends.
             unsafe {
                 let com = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED).is_ok();
-                if !activate_app(&id) {
+                if !activate_app(&id) && replacement.is_none() {
                     let _ = Command::new("explorer.exe").arg(&p).spawn();
                 }
                 if com {
@@ -165,6 +172,22 @@ pub(crate) unsafe fn open(path: &[u16]) {
         && let Some((exe, args)) = handler_start(handler_command(scheme).as_deref(), &p)
         && winrust_common::proc::spawn_as_user(std::path::Path::new(&exe), &args).is_ok()
     {
+        return;
+    }
+    if replacement.is_some() {
+        // File associations must run with the session user's token. Never use
+        // Explorer as a broker when WinRust owns the shell.
+        if p.starts_with("::") || p.to_ascii_lowercase().starts_with("shell:") {
+            if let Some(fm)=replacement.as_ref(){
+                let _=winrust_common::proc::spawn_as_user(fm,&[p]);
+            }
+            return;
+        }
+        if let Ok(me)=std::env::current_exe() {
+            if winrust_common::proc::spawn_as_user(&me,&["--open-associated".into(),p]).is_err(){
+                apps::note("Unable to start the associated application.");
+            }
+        }
         return;
     }
     use std::os::windows::process::CommandExt;

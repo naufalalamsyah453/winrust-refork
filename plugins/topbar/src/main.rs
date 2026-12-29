@@ -888,6 +888,12 @@ fn wicon(ic: HICON) -> windows::Win32::UI::WindowsAndMessaging::HICON {
 }
 
 fn main() {
+    if std::env::args().nth(1).as_deref()==Some("--open-associated") {
+        if !winrust_common::proc::elevated() && let Some(target)=std::env::args().nth(2) {
+            winrust_common::launch::open_associated(&target);
+        }
+        return;
+    }
     winrust_common::crash::install("topbar"); // a panic leaves its message in %LOCALAPPDATA%\WinRust\crash.log before the abort
     // the emoji picker's font (4.4 MB, SIL OFL: fonts/NotoColorEmoji-LICENSE.txt) lives in this exe only, not in every program of the shell
     winrust_ui::gfx::set_emoji_font(include_bytes!("../fonts/NotoColorEmoji.ttf"));
@@ -1038,6 +1044,7 @@ fn run() {
         load_pins();
         fly::init(GetModuleHandleW(null()));
         apps::pinned_load();
+        apps::load_app_art();
         reload_resized(); // notes the size the pins' icons have
         apps::set_icon_px(icon_load_px(0, SCALE.get())); // the panels' icons: whatever size the bar's are set to
         thread::spawn(apps::load);

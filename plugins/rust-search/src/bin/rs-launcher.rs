@@ -362,6 +362,7 @@ fn open_path(p: String) {
         UI::Shell::{SEE_MASK_NOASYNC, SHELLEXECUTEINFOW, ShellExecuteExW},
     };
     std::thread::spawn(move || unsafe {
+        if winrust_common::files::route_explorer(&p,""){return}
         if let Some((exe, args)) = winrust_common::launch::settings_tool_command(&p, "") {
             if let Err(e) = winrust_common::proc::spawn_as_user(&exe, &args) {
                 note(&format!("Could not open WinRust tool: {e}"), MB_ICONERROR);
@@ -370,8 +371,10 @@ fn open_path(p: String) {
         }
         if std::path::Path::new(&p).is_dir()
             && let Some(fm) = winrust_common::rust_file_manager()
-            && winrust_common::files::Target::Directory(p.clone()).launch(&fm)
         {
+            if !winrust_common::files::Target::Directory(p.clone()).launch(&fm){
+                note("Could not open the folder in WinRust Explorer.",MB_ICONERROR);
+            }
             return;
         }
         let com = CoInitializeEx(null(), COINIT_APARTMENTTHREADED as u32) >= 0; // shell handlers want an STA
@@ -397,6 +400,10 @@ unsafe fn run_selected(h: HWND, admin: bool) {
     let (file, args) = run::split_cmd(&run::expand(&line), |p| std::path::Path::new(p).exists());
     AllowSetForegroundWindow(ASFW_ANY); // what starts may come to the front (#272)
     hide(h);
+    if !admin && winrust_common::files::route_explorer(&file, &args) {
+        run::remember(&line);
+        return;
+    }
     // Installed WinRust Settings tools open directly, without relying on Explorer.
     // Direct CreateProcess for the normal Run action also works without Explorer.
     if let Some((exe, tool_args)) = winrust_common::launch::settings_tool_command(&file, &args) {

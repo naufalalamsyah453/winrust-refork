@@ -232,6 +232,9 @@ fn shell_open(line: &str, hwnd: isize, admin: bool) -> u32 {
         },
     };
     let (mut file, mut args) = split(&expand(line), probe);
+    if !admin && winrust_common::files::route_explorer(&file, &args) {
+        return 0;
+    }
     if let Some((exe, opts)) = launch::settings_tool_command(&file, &args) {
         file = exe.to_string_lossy().into_owned();
         args = opts.join(" ");

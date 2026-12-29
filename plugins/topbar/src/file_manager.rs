@@ -58,17 +58,24 @@ pub(crate) unsafe fn target(path: &str, installed: &std::path::Path) -> Option<T
         let direct = link_path(&lnk)?;
         let args = lnk_args(&lnk);
         if windows_explorer(&direct) || default_rust_link(&direct, installed) {
-            return Target::explorer_args(&expand_env(&args));
+            let args=expand_env(&args);
+            if let Some(t)=Target::explorer_args(&args){return Some(t)}
+            // Do not hand an unresolved Explorer shortcut to the Windows broker.
+            if windows_explorer(&direct) && !args.to_ascii_lowercase().contains("shell:appsfolder") {
+                return Some(Target::Default);
+            }
+            return None;
         }
         if direct.is_empty() && args.is_empty() && lnk_aumid(&lnk).eq_ignore_ascii_case(EXPLORER_AUMID) {
             return Some(Target::Default);
         }
         return Target::directory(&direct);
     }
-    if path.get(..8).is_some_and(|p| p.eq_ignore_ascii_case("/select,")) {
-        return Target::explorer_args(&expand_env(path));
+    let expanded = expand_env(path);
+    if expanded.trim_start().starts_with('/') || expanded.trim_start().starts_with("--select") {
+        return Target::explorer_args(&expanded);
     }
-    Target::directory(&expand_env(path))
+    Target::directory(&expanded)
 }
 
 /// `w` (of `exe`) is a window of rust-explorer's file manager, not its desktop.

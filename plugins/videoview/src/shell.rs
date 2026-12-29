@@ -201,16 +201,7 @@ mod own {
     /// Opens the folder of `path` in the file manager with the file selected (what the viewer's "Show in folder" does). Starts a
     /// program, so only the program's own window calls it.
     pub fn show_in_folder(path: &Path) {
-        use windows::Win32::UI::Shell::{ILCreateFromPathW, ILFree, SHOpenFolderAndSelectItems};
-        let w = winrust_common::wide_os(path.as_os_str());
-        // SAFETY: an item id list made from a path and freed after the call; COM is up on the UI thread.
-        unsafe {
-            let pidl = ILCreateFromPathW(windows::core::PCWSTR(w.as_ptr()));
-            if !pidl.is_null() {
-                let _ = SHOpenFolderAndSelectItems(pidl, None, 0);
-                ILFree(Some(pidl));
-            }
-        }
+        winrust_common::reveal(&path.to_string_lossy());
     }
 
     /// Opens an `ms-windows-store://` address: the Store shows the page of the decoder the error card names. Reaches outside the process

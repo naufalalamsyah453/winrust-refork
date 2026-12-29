@@ -32,16 +32,7 @@ pub fn set_wallpaper(path: &Path) -> bool {
 
 /// Opens the folder of `path` in the file manager with the file selected.
 pub fn show_in_folder(path: &Path) {
-    use windows::Win32::UI::Shell::{ILCreateFromPathW, ILFree, SHOpenFolderAndSelectItems};
-    let w = wide(path.as_os_str());
-    // SAFETY: an item id list made from a path and freed after the call; COM is up on the UI thread.
-    unsafe {
-        let pidl = ILCreateFromPathW(windows::core::PCWSTR(w.as_ptr()));
-        if !pidl.is_null() {
-            let _ = SHOpenFolderAndSelectItems(pidl, None, 0);
-            ILFree(Some(pidl));
-        }
-    }
+    winrust_common::reveal(&path.to_string_lossy());
 }
 
 /// Puts a picture on the clipboard as a device-independent bitmap (`CF_DIB`): premultiplied BGRA pixels, top row first, `w` × `h`.

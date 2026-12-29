@@ -119,7 +119,8 @@ pub fn settings_tool_command(file: &str, args: &str) -> Option<(std::path::PathB
     if let Some((exe, tab)) = system_properties_command(file, args) {
         return Some((exe, vec!["--system-properties".into(), tab.into()]));
     }
-    let mode=if system_configuration_target(file,args){"--system-configuration"}
+    let mode=if args.trim().is_empty() && (file.eq_ignore_ascii_case("windowsdefender:") || file.eq_ignore_ascii_case("ms-settings:windowsdefender")){"--security"}
+        else if system_configuration_target(file,args){"--system-configuration"}
         else if directx_diagnostics_target(file,args){"--directx-diagnostics"}else{return None};
     let exe = std::path::PathBuf::from(std::env::var_os("ProgramFiles")?).join(r"rust-settings\rust-settings.exe");
     exe.is_file().then_some((exe,vec![mode.into()]))
@@ -265,6 +266,19 @@ fn as_session_user(cmdline: &str) -> Option<crate::proc::Started> {
         }
         None
     }
+}
+
+/// A normal-user association request, dispatched from the bar helper.
+pub fn open_associated(target:&str)->bool {
+    if elevated() || target.is_empty() || target.contains(['\0','"']) {return false}
+    if let Some(fm)=crate::replacement_file_manager() {
+        if crate::files::windows_explorer(target){return crate::files::Target::Default.launch(&fm)}
+        if let Some(dir)=crate::files::Target::directory(target){return dir.launch(&fm)}
+    }
+    let init=unsafe{windows_sys::Win32::System::Com::CoInitializeEx(std::ptr::null(),2)};
+    let ok=shell_execute(target);
+    if init>=0 {unsafe{windows_sys::Win32::System::Com::CoUninitialize();}}
+    ok
 }
 
 /// The shell's own "open" association: the last resort, and the normal way for `.msc` / `.cpl` / `.bat`.

@@ -179,6 +179,20 @@ fn main() {
     }
     let bin = bin_wanted();
     if let Some(t) = foreign_namespace(&args).filter(|_| !bin) {
+        if winrust_common::replacement_file_manager().is_some(){
+            let address=t.to_ascii_lowercase();
+            if address.starts_with("shell:controlpanel") || address.contains("26ee0668-a00a-44d7-9371-beb064c98683") {
+                winrust_common::settings::open("ms-settings:");
+                return;
+            }
+            sh::init();
+            let known=["shell:desktop","shell:downloads","shell:personal","shell:my pictures","shell:my music","shell:my video"];
+            let dir=known.iter().position(|v|*v==address)
+                .and_then(|i|pins::known_dirs().into_iter().nth(i).flatten())
+                .unwrap_or_else(fm::model::pc_dir);
+            let code=fm::open(dir,None);
+            winrust_ui::window::quit(code as u32);
+        }
         // control.exe opens its own window; explorer.exe given a namespace address opens it directly (no folder verb involved)
         // Only the "open" verb of folders is ours: control.exe and explorer.exe <address> both come back here through it
         // (an endless control.exe <-> rust-explorer loop, flickering cursor). The "explore" verb still has Explorer's own

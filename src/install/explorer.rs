@@ -23,9 +23,13 @@ pub(crate) const WINLOGON_KEY: &str = r"HKLM\SOFTWARE\Microsoft\Windows NT\Curre
 pub(crate) const RX_SWITCH: &str = r"HKCU\Software\rs-shell";
 /// The verbs that open a folder or a drive: `open` (a double click, `ShellExecute(path)`, Win+R) and `explore` (`ShellExecute("explore", path)`,
 /// which "Open in Explorer" of other programs often asks for by name and which Windows answers with its own `explorer.exe /e,...`).
-pub(crate) const RX_FOLDERS: [&str; 6] = [
+// The first six indices are the backup names shipped since the original installer.
+const BASE_VERBS: usize = 6;
+pub(crate) const RX_FOLDERS: [&str; 12] = [
     r"HKCU\Software\Classes\Directory\shell\open", r"HKCU\Software\Classes\Folder\shell\open", r"HKCU\Software\Classes\Drive\shell\open",
     r"HKCU\Software\Classes\Directory\shell\explore", r"HKCU\Software\Classes\Folder\shell\explore", r"HKCU\Software\Classes\Drive\shell\explore",
+    r"HKCU\Software\Classes\Directory\shell\opennewwindow", r"HKCU\Software\Classes\Folder\shell\opennewwindow", r"HKCU\Software\Classes\Drive\shell\opennewwindow",
+    r"HKCU\Software\Classes\Directory\shell\opennewprocess", r"HKCU\Software\Classes\Folder\shell\opennewprocess", r"HKCU\Software\Classes\Drive\shell\opennewprocess",
 ];
 
 const AUTOPLAY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\AutoplayHandlers";
@@ -210,28 +214,44 @@ pub(crate) fn rx_install() -> Result<(), String> {
         let _ = fs::create_dir_all(lnk.parent().unwrap());
         soft(t!("overlay не запущен сейчас: он стартует при следующем входе", "overlay is not running now: it starts at the next logon", ja: "オーバーレイは現在動作していません: 次回のログオン時に起動します", pt: "o overlay não está em execução agora: ele inicia no próximo logon", zh: "rs-overlay 当前未运行：它会在下次登录时启动"), shortcut(&lnk, &sh, "--overlay"));
         if !(task_ok && run("schtasks", &["/run", "/tn", "rs-overlay"]).is_ok()) {
-            let _ = Command::new("explorer.exe").arg(&lnk).spawn();
+            soft("Could not start the WinRust desktop",winrust_common::proc::spawn_as_user(&sh,&["--overlay".into()]).map(|_|()).map_err(|e|e.to_string()));
         }
         Ok(())
     })
+}
+
+fn associations_changed() {
+    use windows_sys::Win32::UI::Shell::{SHChangeNotify, SHCNE_ASSOCCHANGED, SHCNF_IDLIST};
+    // SHCNE_ASSOCCHANGED takes no item pointers.
+    unsafe { SHChangeNotify(SHCNE_ASSOCCHANGED as i32, SHCNF_IDLIST, std::ptr::null(), std::ptr::null()); }
+}
+
+// Only shadow a Windows verb that actually exists. Do not add extra menu entries
+// or displace an explicitly configured per-user new-window command.
+fn optional_verb_available(key: &str) -> bool {
+    let machine = key.replacen("HKCU", "HKLM", 1);
+    i18n::reg::exists(&format!(r"{machine}\command"), None)
+        && !i18n::reg::exists(&i18n::reg::user_path(key), None)
 }
 
 /// Points every verb of [`RX_FOLDERS`] at `fm`: another file manager's verbs (Directory Opus, Total Commander) are exported first, once,
 /// and imported back on uninstall. Safe to run again: a verb that is already ours is left as it is, so an update brings the verbs that
 /// a newer version added.
 pub(crate) fn rx_folder_verbs(fm: &Path) -> Result<(), String> {
-    for (i, k) in RX_FOLDERS.iter().enumerate() {
+    for (i, k) in RX_FOLDERS.iter().take(BASE_VERBS).enumerate() {
         let (bak, ours) = (rx_folders_bak(i), out("reg", &["query", &format!(r"{k}\command"), "/ve"]).is_ok_and(|c| is_our_folder_handler(Ok(c))));
         if !bak.is_file() && !ours && run("reg", &["query", k]).is_ok() {
             run("reg", &["export", k, &bak.display().to_string(), "/y"])?;
         }
     }
-    for k in RX_FOLDERS {
+    for (i, k) in RX_FOLDERS.into_iter().enumerate() {
+        if i >= BASE_VERBS && !optional_verb_available(k) { continue; }
         let c = format!(r"{k}\command");
         run("reg", &["add", &c, "/ve", "/t", "REG_SZ", "/d", &format!("\"{}\" \"%1\"", fm.display()), "/f"])?;
         // DelegateExecute is emptied on purpose: while it is set, Windows ignores the command and uses Explorer's built-in handler.
         run("reg", &["add", &c, "/v", "DelegateExecute", "/t", "REG_SZ", "/d", "", "/f"])?;
     }
+    associations_changed();
     Ok(())
 }
 
@@ -313,8 +333,18 @@ pub(crate) fn rx_uninstall() -> Result<(), String> {
     rx_autoplay_remove();
     let mut failed = Vec::new();
     for (i, k) in RX_FOLDERS.iter().enumerate() {
-        let ours = is_our_folder_handler(out("reg", &["query", &format!(r"{k}\command"), "/ve"]));
-        if ours {
+        if i >= BASE_VERBS {
+            let command = i18n::reg::user_path(&format!(r"{k}\command"));
+            let expected = format!("\"{}\" \"%1\"", rx_dir().join("rust-explorer.exe").display());
+            if i18n::reg::get_text(&command, "").is_some_and(|cmd| cmd.eq_ignore_ascii_case(&expected))
+                && i18n::reg::get_text(&command, "DelegateExecute").as_deref() == Some("")
+                && let Err(e) = run("reg", &["delete", k, "/f"])
+            {
+                failed.push(e);
+            }
+            continue;
+        }
+        if is_our_folder_handler(out("reg", &["query", &format!(r"{k}\command"), "/ve"])) {
             let _ = run("reg", &["delete", k, "/f"]); // leave unrelated handlers alone
         }
         let bak = rx_folders_bak(i);
@@ -322,6 +352,7 @@ pub(crate) fn rx_uninstall() -> Result<(), String> {
             failed.push(format!("{}: {e}", tf!("привязка папок {k} не возвращена", "folder verbs {k} were not restored", ja: "フォルダー動詞 {k} を復元できませんでした", pt: "os verbos de pasta {k} não foram restaurados", zh: "文件夹菜单命令 {k} 未恢复")));
         }
     }
+    associations_changed();
     for n in ["rs-shell.exe", "rust-explorer.exe"] {
         let _ = run("taskkill", &["/f", "/im", n]);
     }

@@ -175,10 +175,18 @@ impl StartPanel {
 
     /// The rows of a submenu of an app's menu, as the design has them.
     fn sub_of(&self, of: &MenuOf, s: SubOf) -> Vec<MenuRow> {
-        let MenuOf::App(app, _) = of else { return Vec::new() };
+        let (MenuOf::App(app, _) | MenuOf::Hit(app)) = of else { return Vec::new() };
         let item = |icon: &'static str, label: &str, act: Act| MenuRow::Item { icon, label: label.to_string(), act, danger: false, on: false, hint: "" };
         let mut v = Vec::new();
         match s {
+            SubOf::Properties => {
+                v.push(MenuRow::Head(app.name.clone()));
+                v.push(MenuRow::Head(String::from_utf16_lossy(&app.path).trim_end_matches('\0').to_string()));
+                if apps::has_place(app) { v.push(item(G_REVEAL, "Open file location", Act::Reveal(app.clone()))); }
+                v.push(MenuRow::Rule);
+                v.push(item(G_OPEN, t!("Изменить значок…","Change icon…",ja:"アイコンの変更…",pt:"Alterar ícone…",zh:"更改图标…"), Act::AppIcon(app.clone(), false)));
+                v.push(item(G_OUT, t!("Вернуть исходный значок","Restore original icon",ja:"元のアイコンに戻す",pt:"Restaurar ícone original",zh:"还原原始图标"), Act::AppIcon(app.clone(), true)));
+            }
             SubOf::Tabs => {
                 for (t, tab) in self.tabs.tabs.iter().enumerate() {
                     v.push(MenuRow::Item { icon: G_TAG, label: tab.name.clone(), act: Act::ToggleTab(t, app.clone()), danger: false, on: self.tabs.has(t, &key_of(app)), hint: "" });
@@ -243,6 +251,7 @@ impl StartPanel {
                 }
                 v.push(self.start_pin_row(app));
                 v.push(self.bar_row(app));
+                v.push(MenuRow::Sub { icon:G_PROPERTIES, label:t!("Свойства","Properties",ja:"プロパティ",pt:"Propriedades",zh:"属性").to_string(), note:String::new(), of:SubOf::Properties });
                 // a destructive row stands apart, in the danger colour (as "Delete tab" does)
                 if let Some(r) = (self.removal)(app) {
                     v.push(MenuRow::Rule);
@@ -262,6 +271,7 @@ impl StartPanel {
                 }
                 v.push(self.start_pin_row(app));
                 v.push(self.bar_row(app));
+                v.push(MenuRow::Sub { icon:G_PROPERTIES, label:t!("Свойства","Properties",ja:"プロパティ",pt:"Propriedades",zh:"属性").to_string(), note:String::new(), of:SubOf::Properties });
                 if !self.tabs.tabs.is_empty() {
                     v.push(MenuRow::Rule);
                     v.push(MenuRow::Head(t!("Показывать во вкладках", "Show in tabs", ja: "タブに表示", pt: "Mostrar nas abas", zh: "显示在标签页中").to_string()));
@@ -330,8 +340,9 @@ impl StartPanel {
                 cx.close_then(move || on(DeskPick::MainWallpaper(i)));
             }
             Act::Open(app) => self.launch(app, cx),
-            Act::Admin(_) | Act::Reveal(_) | Act::Pin(_) if self.fixed => cx.close(),
+            Act::AppIcon(..) | Act::Admin(_) | Act::Reveal(_) | Act::Pin(_) if self.fixed => cx.close(),
             Act::Admin(app) => cx.close_then(move || apps::launch_admin(&app)),
+            Act::AppIcon(app,reset) => cx.close_then(move || apps::change_app_icon(app, reset)),
             Act::Reveal(app) => cx.close_then(move || apps::reveal(&app)),
             Act::Uninstall(..) if self.fixed => cx.close(),
             // Steam's own window asks for the confirmation: nothing of ours in between

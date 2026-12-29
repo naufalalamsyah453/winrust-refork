@@ -57,6 +57,7 @@
 | v0.8.47 | Several files can be picked again: the picker waits for the dialog's file view before deciding. After a choice the original dialog stays out of sight until it closes (it only returns when it asks something, such as replacing a file). |
 | v0.8.48 | Settings → About has a row that opens Windows Security's own exclusions page, so you can add one yourself. WinRust never adds, reads or changes an exclusion itself. |
 | v0.8.49 | Fixed that row: the click did nothing (its link scheme was not allow-listed). Reworded it around WinRust specifically, and it now names the exact folder to add. |
+| v0.8.80 | WinRust Security, optional Start tools, custom app icons, smoother file picking, foreground and Explorer routing fixes. |
 | v0.8.77 | Keep the window and shadow visible during capture privacy changes. |
 | v0.8.76 | Refresh window placement after Hide or Allow to address the transparent right edge. |
 | v0.8.75 | Rebuild window and shadow rendering after capture privacy changes. |
@@ -86,6 +87,17 @@
 | v0.8.55 | Start menu animation option (Zoom / Slide up from the bottom and back down). Minimize / restore animation now draws the window itself (`PrintWindow`), so windows lying on top of it no longer get frozen into the shrinking picture. |
 | v0.8.54 | The version the bar's panel and Settings show is now the newer of the updater's `version.txt` and the build itself: installing a release by hand no longer leaves the old number on screen. |
 | Next | Desktop checks of the COM file picker (events, customization), P3 and wider picker compatibility. Third-party notifications remain deferred. |
+
+### Changes in v0.8.80
+
+- **WinRust Security** opens from the optional Start shortcut or `rust-settings.exe --security`. It queries Windows providers directly. Review Defender detections, run a quick, full, file, folder or offline scan, update protection, inspect device health or open the firewall rule manager. Review changes before applying them. Some queries require administrator rights.
+- **Installer** offers twelve individual Start shortcuts backed by WinRust Settings. Selecting a tool also selects Settings. Removing a shortcut leaves the other tools available. If upgrading an existing installation, run the installer to select new shortcuts.
+- **Start** offers Properties for pinned and searched apps, including Change icon and Restore original icon. The private per-user image leaves the executable and Windows shortcut intact.
+- **WinRust Dialog** scrolls by rows with fractional wheel input, clipping and smooth movement. Ctrl+wheel still zooms. Task Manager requests focus on visible launches without promoting itself to always-on-top.
+- **DirectX Diagnostics** leads with familiar hardware information, with provider names retained in tooltips and text exports. Administration tools have contextual guidance.
+- **Show in folder** uses Rust Explorer from the media viewers, recognized Explorer commands and supported shell requests. A third-party program that explicitly starts Windows Explorer can still bypass folder associations. Explorer remains available for shell recovery and uninstall.
+
+WinRust Security is a client of installed protection providers. It does not replace Defender's engine, change enterprise policy, or emulate protected Windows consent screens. Family management opens Microsoft Family Safety. Offline scanning requires administrator approval, Windows Recovery, active Defender and an unprotected system drive. It does not include quarantine restoration, all Windows Hello enrollment flows or all enterprise security settings. A failed query is not evidence that a PC is protected.
 
 ### Changes in v0.8.77
 
