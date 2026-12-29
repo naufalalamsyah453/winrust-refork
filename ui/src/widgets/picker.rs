@@ -57,6 +57,8 @@ pub unsafe fn pixels_of(bmp: *mut std::ffi::c_void) -> Option<(i32, i32, Vec<u32
     }
 }
 
+const FILES: Id = 222;
+const THUMB: Id = super::scroll::bar_id(FILES);
 const ZOOM: Id = 224;
 const BACKDROP: Id = 226;
 const VIEW: Id = 225;
@@ -308,7 +310,7 @@ pub struct Picker {
     compat_extension: String,
     multiple: bool,
     max_selection: usize,
-    page: usize,
+    bar: super::scroll_model::Scroll,
     // Logical rows, shared by grid and details. Keep hit testing on the painted frame.
     scroll: f32,
     goal: f32,
@@ -361,7 +363,7 @@ impl Picker {
         Self { zoom: Default::default(), media: Default::default(), pitch: 0.0, tile_width: GRID_W, places: Vec::new(), side_page: 0, side_pages: 1, places_rx: None, mode, dir, address: TextField::new(), name,
             entries: Vec::new(), visible: Vec::new(), chosen: Vec::new(), txt,
             filter_name: "Text (*.txt)".into(), title: match mode { Mode::Open => "Open files", Mode::Save => "Save as", Mode::Folder => "Select folder" }.into(), default_ext: "txt".into(), extensions: vec!["txt".into()], compat_groups: None, compat_index: 0, compat_extension: String::new(), multiple: true, max_selection: MAX_SELECTION,
-            page: 0, scroll:0.0, goal:0.0, last_frame:0, first_item:0, drawn:0, inset:0.0, rows: 3, grid: false, cols: 1, pending: None, ready: false, truncated: false, error: String::new(), preview: false, allow_system: winrust_common::replacement_file_manager().is_none(),allow_new_folder:mode==Mode::Save,folder_name:None,folder_review:None,folder_capture:None,folder_create:None,folder_fitted:false,history:Vec::new(),going_back:false,sort:SortBy::Name,descending:false,list_area:Rect::new(0.0,0.0,0.0,0.0),band_edge:f32::MAX,band_from:None,band:None,banded:false }
+            bar: Default::default(), scroll:0.0, goal:0.0, last_frame:0, first_item:0, drawn:0, inset:0.0, rows: 3, grid: false, cols: 1, pending: None, ready: false, truncated: false, error: String::new(), preview: false, allow_system: winrust_common::replacement_file_manager().is_none(),allow_new_folder:mode==Mode::Save,folder_name:None,folder_review:None,folder_capture:None,folder_create:None,folder_fitted:false,history:Vec::new(),going_back:false,sort:SortBy::Name,descending:false,list_area:Rect::new(0.0,0.0,0.0,0.0),band_edge:f32::MAX,band_from:None,band:None,banded:false }
     }
     /// Deterministic, in-memory picture picker for renderers and demo models.
     /// Never starts a scan or checks files on the machine, even when navigating.
@@ -546,14 +548,25 @@ impl Picker {
     }
     fn stride(&self) -> usize { if self.grid { self.cols.max(1) } else { 1 } }
     fn jump(&mut self, page: usize) {
-        self.page = page;
+        self.bar.release();
         self.first_item = page * self.rows;
         self.scroll = (self.first_item / self.stride()) as f32;
         self.goal = self.scroll;
         self.inset = 0.0;
         self.drawn = 0;
     }
-    fn pages(&self) -> usize { self.visible.len().div_ceil(self.rows.max(1)).max(1) }
+    fn scroll_key(&mut self, key: u32) {
+        let lines = (self.rows / self.stride()).max(1);
+        let end = self.visible.len().div_ceil(self.stride()).saturating_sub(lines) as f32;
+        self.goal = match key {
+            0x21 => (self.goal - lines as f32).max(0.0),
+            0x22 => (self.goal + lines as f32).min(end),
+            0x23 => end,
+            0x24 => 0.0,
+            _ => return,
+        };
+        self.last_frame = 0;
+    }
     fn select(&mut self, i: usize, ctrl: bool, cx: &mut Cx) {
         let Some(e) = self.entries.get(i) else { return };
         if e.dir {
@@ -660,7 +673,16 @@ impl Picker {
         else { self.name.set_text(""); }
     }
     pub fn down(&mut self, id: Id, x: f32, cx: &mut Cx) {
-        self.goal = self.scroll;
+        if !matches!(id, PREV | NEXT) { self.goal = self.scroll; }
+        if id == THUMB && !self.folder_active() {
+            self.drop_band();
+            if let Some((_, y)) = cx.pointer {
+                self.bar.press(y, now_ms());
+                self.goal = self.bar.target();
+                cx.invalidate();
+            }
+            return;
+        }
         if id == ZOOM && !self.folder_active() { self.drop_band(); self.zoom.drag(x); cx.invalidate(); return; }
         self.drop_band();
         self.banded = false;
@@ -676,13 +698,22 @@ impl Picker {
     }
     pub fn drag(&mut self, id: Id, x: f32, cx: &mut Cx) {
         if id == ZOOM && !self.folder_active() { self.drop_band(); self.zoom.drag(x); cx.invalidate(); return; }
+        if id == THUMB && self.bar.dragging() && !self.folder_active() {
+            if let Some((_, y)) = cx.pointer {
+                self.bar.drag_to(y, now_ms());
+                self.scroll = self.bar.target();
+                self.goal = self.scroll;
+                cx.invalidate();
+            }
+            return;
+        }
         if self.band_from.is_some() {
             if let Some((_, y)) = cx.pointer { self.band_to(x, y); cx.invalidate(); }
             return;
         }
         if let Some(f) = self.field(id) { f.mouse_drag(x, now_ms()); cx.invalidate(); }
     }
-    pub fn release(&mut self, id: Id) { self.drop_band(); if let Some(f) = self.field(id) { f.mouse_up(); } }
+    pub fn release(&mut self, id: Id) { self.bar.release(); self.drop_band(); if let Some(f) = self.field(id) { f.mouse_up(); } }
     pub fn text(&mut self, value: &str, cx: &mut Cx) {
         if let Some(id) = cx.focus {
             if let Some(f) = self.field(id) { field::text(f, value, now_ms()); }
@@ -732,8 +763,8 @@ impl Picker {
                 None
             }
             VIEW => { self.grid = !self.grid; self.jump(0); self.drop_band(); None }
-            PREV => { self.jump(self.page.saturating_sub(1)); None }
-            NEXT => { self.jump((self.page + 1).min(self.pages() - 1)); None }
+            PREV => { self.scroll_key(0x21); None }
+            NEXT => { self.scroll_key(0x22); None }
             ACCEPT => self.accept(),
             i if row_index(i).is_some_and(|n|n<self.rows.max(self.drawn)) => {
                 if let Some(&n) = self.visible.get(self.first_item + row_index(i)?) {
@@ -777,6 +808,12 @@ impl Picker {
                 }
                 return (ev.used(), None);
             }
+        }
+        if !cx.alt && !mods.ctrl && !mods.shift && (0x21..=0x24).contains(&vk)
+            && self.band_from.is_none() && !self.bar.dragging() {
+            self.scroll_key(vk);
+            cx.invalidate();
+            return (true, None);
         }
         // Tab and Enter/Space on buttons use the host's normal focus order.
         (false, None)
@@ -887,7 +924,7 @@ impl Picker {
         let side = side_width(w,body);
         if side > 0.0 { self.sidebar(c,f,Rect::new(x,y+76.0,side,body)); }
         let left = x+side;
-        let width = w-side;
+        let width = (w-side-super::scroll::STRIP).max(0.0);
         let header = if body >= 84.0 && !self.grid { 24.0 } else { 0.0 };
         let row_top = y+76.0+header;
         let details = width >= 360.0;
@@ -930,6 +967,8 @@ impl Picker {
         }
         let end = self.visible.len().div_ceil(stride).saturating_sub(lines) as f32;
         self.goal = self.goal.min(end);
+        self.scroll = self.scroll.min(end);
+        if winrust_common::style::anim() == winrust_common::style::Anim::Off { self.scroll = self.goal; }
         let dt = if self.last_frame == 0 { 16 } else { f.now.saturating_sub(self.last_frame).clamp(1, 50) };
         self.last_frame = f.now;
         self.scroll += (self.goal - self.scroll) * (1.0 - (-(dt as f32)/55.0).exp());
@@ -938,7 +977,7 @@ impl Picker {
         self.first_item = self.scroll.floor() as usize * stride;
         self.inset = self.scroll.fract()*self.pitch;
         self.drawn = ((available+self.inset)/self.pitch).ceil() as usize * stride;
-        self.page = if self.scroll >= end { self.pages()-1 } else { self.first_item/rows };
+
         c.fill(Rect::new(x,foot,w,103.0),0.0,ex::BAR);
         if self.loading() || !self.ready || self.visible.is_empty() {
             let message = if self.loading() { "Reading folder…" } else if !self.ready { "Folder unavailable" } else { "No matching files" };
@@ -996,11 +1035,20 @@ impl Picker {
         }
         });
         if let Some(band) = &self.band { band.draw(c, self.list_area, 0.0); }
+        // Keep thumb geometry in logical rows, including a partial last grid row.
+        self.bar.set_extent(end + lines as f32, lines as f32);
+        self.bar.scroll_to(self.scroll, f.now);
+        self.bar.settle();
+        let track = Rect::new(left, row_top, w-side, self.list_area.h);
+        super::scroll::draw_bar(c, f, FILES, track, &mut self.bar);
         let py=foot-27.0;
-        if self.page > 0 { icon_button(c,f,PREV,Rect::new(left+6.0,py,40.0,24.0),icons::BACK,"Previous page",false); }
-        if self.page+1 < self.pages() { icon_button(c,f,NEXT,Rect::new(x+w-56.0,py,40.0,24.0),icons::FORWARD,"Next page",false); }
+        if self.scroll > 0.0 { icon_button(c,f,PREV,Rect::new(left+6.0,py,40.0,24.0),icons::BACK,"Previous page",false); }
+        if self.scroll < end { icon_button(c,f,NEXT,Rect::new(x+w-56.0,py,40.0,24.0),icons::FORWARD,"Next page",false); }
         let detail=if self.truncated { " · limited list" } else { "" };
-        c.text_fit(&format!("{} / {} · {} selected{detail}",self.page+1,self.pages(),self.chosen.len()),Rect::new(left+52.0,py,width-108.0,24.0),Font::new(11.0,400),look::T2,Align::Center);
+        let total = self.visible.len();
+        let first = (self.first_item+1).min(total);
+        let last = (self.first_item+self.drawn).min(total);
+        c.text_fit(&format!("{first}–{last} / {total} · {} selected{detail}",self.chosen.len()),Rect::new(left+52.0,py,width-108.0,24.0),Font::new(11.0,400),look::T2,Align::Center);
         if self.mode != Mode::Folder {
             let filter_width = (w*0.32).clamp(100.0,245.0);
             field::field(c,f,NAME,Rect::new(x+12.0,foot+5.0,w-30.0-filter_width,30.0),&mut self.name,"File name");
@@ -1070,6 +1118,34 @@ mod tests {
         fs::remove_dir_all(dir).unwrap();
     }
     #[test]
+    fn keyboard_and_thumb_reach_partial_grid_row_without_changing_selection() {
+        let mut cx = Cx::default();
+        let mut p = Picker::blank(Mode::Open, PathBuf::new(), None);
+        p.visible = (0..31).collect();
+        p.chosen.push(3);
+        p.grid = true;
+        p.cols = 3;
+        p.rows = 9;
+        p.goal = 0.5;
+        for (key, goal) in [(0x22, 3.5), (0x23, 8.0), (0x21, 5.0), (0x24, 0.0)] {
+            assert!(p.key(key, cx.mods, &mut cx).0);
+            assert_eq!(p.goal, goal);
+        }
+        p.bar.set_extent(11.0, 3.0);
+        p.bar.track = (10.0, 110.0);
+        cx.pointer = Some((0.0, 15.0));
+        p.down(THUMB, 0.0, &mut cx);
+        cx.pointer = Some((0.0, 150.0));
+        p.drag(THUMB, 0.0, &mut cx);
+        p.release(THUMB);
+        assert_eq!(p.scroll, 8.0);
+        assert!(!p.bar.dragging());
+        cx.focus = Some(ADDRESS);
+        p.key(0x24, cx.mods, &mut cx);
+        assert_eq!(p.goal, 8.0);
+        assert_eq!(p.chosen, vec![3]);
+    }
+    #[test]
     fn wheel_preserves_partial_notches_and_sidebar_ids(){
         let mut cx=Cx::default();
         let mut p=Picker::blank(Mode::Open,PathBuf::new(),None);
@@ -1085,9 +1161,9 @@ mod tests {
         cx.mods.ctrl = true;
         let mut p = Picker::blank(Mode::Save, PathBuf::new(), Some(Path::new("clip.mp4")));
         p.chosen.push(2);
-        p.page = 1;
+        p.goal = 1.0;
         p.wheel(1.0, &mut cx);
-        assert_eq!(p.page, 1);
+        assert_eq!(p.goal, 1.0);
         assert_eq!(p.zoom.scale(), 1.125);
         cx.focus = Some(NAME);
         assert!(p.key(0xbd, cx.mods, &mut cx).0);

@@ -40,7 +40,7 @@ pub const fn bar_id(id: Id) -> Id {
 }
 
 /// The width of the strip along the right edge that takes the bar's clicks.
-const STRIP: f32 = 14.0;
+pub(super) const STRIP: f32 = 14.0;
 
 /// A scrolled area: `body` draws what is in `view` (everything it names is cut to the viewport), then the bar. `id` names the
 /// viewport (the hover for the wheel), `id + 1` the bar.
@@ -65,6 +65,10 @@ pub(crate) fn scroll_with(c: &mut Canvas<'_>, f: &mut Frame<'_>, id: Id, r: Rect
     }
     let view = View { r, y: s.offset(f.now) };
     f.clipped(c, r, |c, f| body(c, f, &view));
+    draw_bar(c, f, id, r, s);
+}
+
+pub(super) fn draw_bar(c: &mut Canvas<'_>, f: &mut Frame<'_>, id: Id, r: Rect, s: &mut Scroll) {
     if !s.scrollable() {
         s.track = (0.0, 0.0);
         return;
