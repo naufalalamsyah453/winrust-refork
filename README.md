@@ -48,6 +48,7 @@
 
 | Milestone | Scope as of 22 December 2026 |
 | --- | --- |
+| v0.8.82 | Optional Android-style Control Center, right-click shortcuts and sliding taskbar panels. |
 | v0.8.81 | WinRust Dialog adds a draggable scrollbar, keyboard navigation and visible file ranges. |
 | v0.8.80 | WinRust Security, optional Start tools, custom app icons, smoother file picking, foreground and Explorer routing fixes. |
 | v0.8.77 | Keep the window and shadow visible during capture privacy changes. |
@@ -88,6 +89,13 @@
 | [v0.8.38](https://github.com/naufalalamsyah453/winrust-refork/releases/tag/v0.8.38) | Administration, interactive DxDiag routing, standard file dialog assistance and multiselect. |
 | [v0.8.37](https://github.com/naufalalamsyah453/winrust-refork/releases/tag/v0.8.37) | Published from [PR #3](https://github.com/naufalalamsyah453/winrust-refork/pull/3). P0 baseline and the P1 features below. |
 | Next | Desktop checks of the COM file picker (events, customization), P3 and wider picker compatibility. Third-party notifications remain deferred. |
+
+### Changes in v0.8.82
+
+- Search bar settings for **Control center layout** and select **Android**. Four large tiles and a compact row share the existing Windows controls. Brightness appears on supported displays.
+- Left-click a tile to use it. Right-click Wi-Fi to choose a network or right-click other tiles for related settings. Drag to reorder, or use the pencil and select a tile and its destination.
+- Control media, switch audio devices and open the power menu for restart or shutdown with confirmation.
+- Set **Taskbar panel animation** to **Slide** to follow the taskbar edge. Start menu animation stays independent. Both new options preserve the existing defaults.
 
 ### Changes in v0.8.81
 
