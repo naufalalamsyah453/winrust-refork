@@ -609,7 +609,7 @@ pub fn quick_scan(done: Ping) {
 }
 
 pub fn open_security() {
-    winrust_common::settings::open("windowsdefender:");
+    if let Ok(exe)=std::env::current_exe(){let _=std::process::Command::new(exe).arg("--security").spawn();}
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

@@ -747,6 +747,7 @@ static ICON_THREAD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBoo
 /// [`warm_icons`]: one icon through the shell takes milliseconds, and the twelve of a page loaded in the first frame of its
 /// slide stalled the slide.
 pub fn icon_ready(path: &[u16]) -> Option<windows::Win32::UI::WindowsAndMessaging::HICON> {
+    if let Some(h)=custom_icon(path){return Some(wicon(h as HICON))}
     ICONS.lock().unwrap().as_mut().and_then(|m| m.get_mut(path)).map(|entry| {
         entry.1 = std::time::Instant::now();
         wicon(entry.0 as HICON)
@@ -1304,6 +1305,7 @@ pub fn builtin_glyph(what: &str, target: impl FnOnce() -> String) -> Option<&'st
 static GLYPHS: Mutex<Option<HashMap<Vec<u16>, Option<&'static str>>>> = Mutex::new(None); // by path; None = it keeps its real icon
 
 fn glyph_with(path: &[u16], target: impl FnOnce() -> String) -> Option<&'static str> {
+    if custom_icon(path).is_some(){return None}
     if let Some(&g) = GLYPHS.lock().unwrap().as_ref().and_then(|m| m.get(path)) {
         return g;
     }
@@ -1322,6 +1324,7 @@ pub fn glyph(path: &[u16]) -> Option<&'static str> {
 /// The glyph if it has been looked up already: a panel that draws every frame must not read shortcuts. [`icon`] and the icon thread
 /// ([`warm_icons`]) look up what a page needs.
 pub fn glyph_ready(path: &[u16]) -> Option<&'static str> {
+    if custom_icon(path).is_some(){return None}
     GLYPHS.lock().unwrap().as_ref().and_then(|m| m.get(path)).copied().flatten()
 }
 
@@ -1771,4 +1774,74 @@ mod recent_group_tests {
         assert!(dir.join("other.lnk").exists() && dir.join("one.txt").exists());
         std::fs::remove_dir_all(&dir).unwrap();
     }
+}
+
+
+// A private copy survives renaming the chosen picture. Neither shortcuts nor
+// executables are modified. Handles are retired between frames on the UI thread.
+static APP_ART: Mutex<Option<HashMap<String, usize>>> = Mutex::new(None);
+fn art_dir() -> PathBuf { appdata_file("WinRust").join("StartIcons") }
+fn art_key(path:&[u16])->String {
+    let h=path.iter().fold(0xcbf29ce484222325u64, |h,v| (h ^ u64::from(*v)).wrapping_mul(0x100000001b3));
+    format!("{h:016x}.img")
+}
+fn custom_icon(path:&[u16])->Option<usize>{
+    let map=APP_ART.lock().unwrap();
+    let m=map.as_ref()?;
+    if m.is_empty(){return None}
+    m.get(&art_key(path)).copied()
+}
+pub fn load_app_art(){
+    let mut map=HashMap::new();
+    if let Ok(entries)=std::fs::read_dir(art_dir()) {
+        for e in entries.flatten().filter(|e|e.path().extension().is_some_and(|x|x=="img")).take(512) {
+            if let Some(ic)=picture_icon(&e.path(),96) {
+                map.insert(e.file_name().to_string_lossy().into_owned(),ic as usize);
+            }
+        }
+    }
+    *APP_ART.lock().unwrap()=Some(map);
+}
+pub const ICON_CHOSEN:u32=0x8000+479;
+static PICKED:Mutex<Vec<(App,PathBuf)>>=Mutex::new(Vec::new());
+pub fn change_app_icon(app:App,reset:bool){
+    if reset { apply_icon(app,None);return }
+    let hwnd=HOST.get() as isize;
+    std::thread::spawn(move||{
+        use winrust_ui::widgets::{browse,picker::Choice};
+        if let Choice::Open(paths)=browse::open("Choose a Start icon","Icon or image",&["ico","png","jpg","jpeg","bmp"])
+            && let Some(path)=paths.into_iter().next(){
+            PICKED.lock().unwrap().push((app,path));
+            unsafe{PostMessageW(hwnd as _,ICON_CHOSEN,0,0);}
+        }
+    });
+}
+pub fn apply_picked(){
+    let pending=std::mem::take(&mut *PICKED.lock().unwrap());
+    for (app,file) in pending{apply_icon(app,Some(file));}
+}
+fn apply_icon(app:App,selected:Option<PathBuf>) {
+    let reset=selected.is_none();
+    let key=art_key(&app.path);
+    let file=art_dir().join(&key);
+    let old=if reset {
+        if let Err(e)=std::fs::remove_file(&file) && e.kind()!=std::io::ErrorKind::NotFound {
+            note("Could not reset the Start icon.");return;
+        }
+        APP_ART.lock().unwrap().as_mut().and_then(|m|m.remove(&key))
+    } else {
+        let Some(path)=selected.as_deref() else{return};
+        if !path.metadata().is_ok_and(|m|m.is_file() && m.len()<=8<<20) {
+            note("Choose an image up to 8 MB."); return;
+        }
+        let Some(ic)=picture_icon(path,96) else{note("This image could not be read.");return};
+        if std::fs::create_dir_all(art_dir()).and_then(|_|std::fs::copy(path,&file)).is_err(){
+            unsafe { DestroyIcon(ic); }
+            note("Could not save this icon.");return;
+        }
+        APP_ART.lock().unwrap().get_or_insert_with(HashMap::new).insert(key,ic as usize)
+    };
+    if let Some(h)=old { unsafe { ui::gfx::retire_icon(wicon(h as HICON)); DestroyIcon(h as HICON); } }
+    note(if reset {"Original icon restored."} else {"Start icon updated."});
+    ui::panel::refresh();
 }

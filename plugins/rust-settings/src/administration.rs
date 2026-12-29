@@ -295,9 +295,12 @@ impl Admin {
             Reply::List(Ok(rows)) => {
                 self.status = match self.tab {
                     Tab::Credentials => "Existing passwords stay hidden. Use New credential to add a generic entry.".into(),
-                    _ if rows.len() >= 4096 => "First 4,096 entries. Use Windows for the complete list.".into(),
+                    _ if rows.len() >= 4096 => "Showing the first 4,096 entries. Search applies to this list only.".into(),
                     Tab::Performance | Tab::Resources => String::new(),
-                    _ => "Snapshot. Click a row to open it, F5 to refresh.".into(),
+                    Tab::Services => "Choose a background service to see what it needs and when it starts. F5 refreshes the list.".into(),
+                    Tab::Tasks => "Select a task to check when it runs, what it opens and the last result.".into(),
+                    Tab::Computer => "Choose a device, drive or tool to inspect this PC.".into(),
+                    Tab::Firewall => "Choose a network or rule to see which connections are allowed or blocked.".into(),
                 };
                 self.data = rows;
             }
@@ -567,7 +570,7 @@ impl App for Admin {
                     None => Some(firewall::Editor::new()),
                 };
                 if self.editor.is_none() {
-                    self.status = "Edit disabled local TCP/UDP rules with up to 16 ports or ranges. Use Windows for other rules.".into();
+                    self.status = "Only disabled local rules can be edited here. Choose a TCP or UDP rule with up to 16 ports or ranges.".into();
                 }
             }
             STARTUP => { self.preview_startup(); cx.focus(CANCEL); }

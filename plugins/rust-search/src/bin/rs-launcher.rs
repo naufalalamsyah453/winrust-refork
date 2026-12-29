@@ -397,6 +397,10 @@ unsafe fn run_selected(h: HWND, admin: bool) {
     let (file, args) = run::split_cmd(&run::expand(&line), |p| std::path::Path::new(p).exists());
     AllowSetForegroundWindow(ASFW_ANY); // what starts may come to the front (#272)
     hide(h);
+    if !admin && winrust_common::files::route_explorer(&file, &args) {
+        run::remember(&line);
+        return;
+    }
     // Installed WinRust Settings tools open directly, without relying on Explorer.
     // Direct CreateProcess for the normal Run action also works without Explorer.
     if let Some((exe, tool_args)) = winrust_common::launch::settings_tool_command(&file, &args) {

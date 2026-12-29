@@ -131,6 +131,7 @@ pub fn reveal(path: &str) {
         let _ = files::Target::Select(path.to_string()).launch(&exe);
         return;
     }
+    if reg::get_dword(r"HKCU\Software\rs-shell","ReplaceExplorer")==Some(1){return}
     let exe = proc::system_explorer();
     if proc::spawn_as_user(&exe, &[format!("/select,{path}")]).is_err() {
         let _ = launch::start_as_session_user(&format!("\"{}\" /select,\"{path}\"", exe.display()));

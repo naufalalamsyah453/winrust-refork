@@ -117,7 +117,11 @@ fn add(hwnd: isize, dir: &Path, resident: bool) -> Result<()> {
 }
 
 /// Registers the window (call once, after the folder is shown, on the UI thread).
-pub fn register(hwnd: isize) { let _ = add(hwnd, Path::new(&DIR.lock().unwrap().clone()), false); }
+pub fn register(hwnd: isize) {
+    // Register can call back into LocationURL, which also takes DIR.
+    let dir = DIR.lock().unwrap().clone();
+    let _ = add(hwnd, Path::new(&dir), false);
+}
 
 /// The always-running desktop process: stand-ins for `dirs`, so "Show in folder" there opens a window on the file.
 pub fn register_resident(dirs: &[PathBuf]) {

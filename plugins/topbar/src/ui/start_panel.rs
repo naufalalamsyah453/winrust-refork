@@ -234,6 +234,7 @@ enum Act {
     Open(App),
     Admin(App),
     Reveal(App),
+    AppIcon(App, bool),
     Pin(App),
     /// "Pin to the bar" / "Unpin from the bar": the bar's own list of pinned apps.
     BarPin(App),
@@ -272,6 +273,7 @@ enum SubOf {
     Tabs,
     /// "Move to folder": the folders, and "New folder with this app".
     Folders,
+    Properties,
 }
 
 impl MenuRow {

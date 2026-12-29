@@ -26,16 +26,24 @@ impl Target {
         if args.is_empty() {
             return Some(Self::Default);
         }
-        if let Some((verb, target)) = args.split_once(',') {
-            if verb.eq_ignore_ascii_case("/select") {
-                let path = std::path::absolute(target.trim().trim_matches('"')).ok()?;
-                return path.is_file().then(|| Self::Select(path.to_string_lossy().into_owned()));
+        // Consume only leading switches. Commas inside a file name belong to the path.
+        let mut rest = args;
+        while let Some((verb, tail)) = rest.split_once([',', ' ', '\t']) {
+            if !["/n", "/e", "/separate", "/reuse"].iter().any(|v| verb.eq_ignore_ascii_case(v)) {
+                break;
             }
-            if verb.eq_ignore_ascii_case("/e") || verb.eq_ignore_ascii_case("/n") {
-                return Self::directory(target);
-            }
+            rest = tail.trim_start();
         }
-        Self::directory(args)
+        if let Some((verb, target)) = rest.split_once([',', ' ', '\t', '='])
+            && (verb.eq_ignore_ascii_case("/select") || verb.eq_ignore_ascii_case("--select"))
+        {
+            let target = target.trim().trim_matches('"');
+            if target.is_empty() || target.contains('"') { return None; }
+            let path = std::path::absolute(target).ok()?;
+            return (path.exists() && path.file_name().is_some()).then(|| Self::Select(path.to_string_lossy().into_owned()));
+        }
+        if rest.is_empty() { return None; }
+        Self::directory(rest)
     }
 
     /// The command line of the file manager for it.
@@ -59,6 +67,12 @@ impl Target {
     }
 }
 
+/// Non-elevated Run commands only. Preserve native shell addresses and unrecognized switches.
+pub fn route_explorer(exe: &str, args: &str) -> bool {
+    windows_explorer(exe)
+        && crate::replacement_file_manager().is_some_and(|fm| Target::explorer_args(args).is_some_and(|target| target.launch(&fm)))
+}
+
 /// `exe` names Windows' own Explorer: the bare name, or `explorer.exe` in the Windows folder.
 #[must_use]
 pub fn windows_explorer(exe: &str) -> bool {
@@ -77,6 +91,13 @@ mod tests {
         let file = dir.join("Cargo.toml");
         assert_eq!(Target::explorer_args(&format!("/select,\"{}\"", file.display())), Some(Target::Select(file.to_string_lossy().into())));
         assert_eq!(Target::explorer_args(&format!("/e,\"{}\"", dir.display())), Some(Target::Directory(dir.to_string_lossy().into())));
+        for prefix in ["/separate,/e,/SELECT,", "/n /select ", "/reuse, --select="] {
+            assert_eq!(Target::explorer_args(&format!("{prefix}\"{}\"", file.display())), Some(Target::Select(file.to_string_lossy().into())));
+        }
+        assert_eq!(Target::explorer_args(&format!("/select,{}", dir.display())), Some(Target::Select(dir.to_string_lossy().into())));
+        for bad in ["/select,", "/select,\"\"", "/separate,/select,", "/e,"] {
+            assert_eq!(Target::explorer_args(bad), None);
+        }
         assert_eq!(Target::explorer_args(""), Some(Target::Default));
         for address in ["shell:MyComputerFolder", "shell:ControlPanelFolder", "ms-settings:", "/factory,{1234} -Embedding", r"C:\no\such\folder"] {
             assert_eq!(Target::explorer_args(address), None, "{address}");

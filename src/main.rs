@@ -121,6 +121,90 @@ const PLUGINS: &[Plugin] = &[
         bulk: true,
     },
     Plugin {
+        name: "wr-security",
+        warn: Tr("Ярлык WinRust Settings", "Adds a Start shortcut using WinRust Settings.", "WinRust Settings のショートカット", "Atalho do WinRust Settings", "WinRust 设置快捷方式"),
+        installed: || start_lnk("WinRust Security").is_file(),
+        actions: (|| install_settings_link("WinRust Security","--security"),|| remove_settings_link("WinRust Security")),
+        bulk: true,
+    },
+    Plugin {
+        name: "wr-dxdiag",
+        warn: Tr("Ярлык WinRust Settings", "Adds a Start shortcut using WinRust Settings.", "WinRust Settings のショートカット", "Atalho do WinRust Settings", "WinRust 设置快捷方式"),
+        installed: || start_lnk("WinRust DirectX Diagnostics").is_file(),
+        actions: (|| install_settings_link("WinRust DirectX Diagnostics","--directx-diagnostics"),|| remove_settings_link("WinRust DirectX Diagnostics")),
+        bulk: true,
+    },
+    Plugin {
+        name: "wr-sysdm",
+        warn: Tr("Ярлык WinRust Settings", "Adds a Start shortcut using WinRust Settings.", "WinRust Settings のショートカット", "Atalho do WinRust Settings", "WinRust 设置快捷方式"),
+        installed: || start_lnk("WinRust System Properties").is_file(),
+        actions: (|| install_settings_link("WinRust System Properties","--system-properties"),|| remove_settings_link("WinRust System Properties")),
+        bulk: true,
+    },
+    Plugin {
+        name: "wr-msconfig",
+        warn: Tr("Ярлык WinRust Settings", "Adds a Start shortcut using WinRust Settings.", "WinRust Settings のショートカット", "Atalho do WinRust Settings", "WinRust 设置快捷方式"),
+        installed: || start_lnk("WinRust System Configuration").is_file(),
+        actions: (|| install_settings_link("WinRust System Configuration","--system-configuration"),|| remove_settings_link("WinRust System Configuration")),
+        bulk: true,
+    },
+    Plugin {
+        name: "wr-fonts",
+        warn: Tr("Ярлык WinRust Settings", "Adds a Start shortcut using WinRust Settings.", "WinRust Settings のショートカット", "Atalho do WinRust Settings", "WinRust 设置快捷方式"),
+        installed: || start_lnk("WinRust Font Viewer").is_file(),
+        actions: (|| install_settings_link("WinRust Font Viewer","--fonts"),|| remove_settings_link("WinRust Font Viewer")),
+        bulk: true,
+    },
+    Plugin {
+        name: "wr-services",
+        warn: Tr("Ярлык WinRust Settings", "Adds a Start shortcut using WinRust Settings.", "WinRust Settings のショートカット", "Atalho do WinRust Settings", "WinRust 设置快捷方式"),
+        installed: || start_lnk("WinRust Services").is_file(),
+        actions: (|| install_settings_link("WinRust Services","--administration 0"),|| remove_settings_link("WinRust Services")),
+        bulk: true,
+    },
+    Plugin {
+        name: "wr-tasks",
+        warn: Tr("Ярлык WinRust Settings", "Adds a Start shortcut using WinRust Settings.", "WinRust Settings のショートカット", "Atalho do WinRust Settings", "WinRust 设置快捷方式"),
+        installed: || start_lnk("WinRust Task Scheduler").is_file(),
+        actions: (|| install_settings_link("WinRust Task Scheduler","--administration 1"),|| remove_settings_link("WinRust Task Scheduler")),
+        bulk: true,
+    },
+    Plugin {
+        name: "wr-resources",
+        warn: Tr("Ярлык WinRust Settings", "Adds a Start shortcut using WinRust Settings.", "WinRust Settings のショートカット", "Atalho do WinRust Settings", "WinRust 设置快捷方式"),
+        installed: || start_lnk("WinRust Resource Monitor").is_file(),
+        actions: (|| install_settings_link("WinRust Resource Monitor","--administration 2"),|| remove_settings_link("WinRust Resource Monitor")),
+        bulk: true,
+    },
+    Plugin {
+        name: "wr-performance",
+        warn: Tr("Ярлык WinRust Settings", "Adds a Start shortcut using WinRust Settings.", "WinRust Settings のショートカット", "Atalho do WinRust Settings", "WinRust 设置快捷方式"),
+        installed: || start_lnk("WinRust Performance Monitor").is_file(),
+        actions: (|| install_settings_link("WinRust Performance Monitor","--administration 3"),|| remove_settings_link("WinRust Performance Monitor")),
+        bulk: true,
+    },
+    Plugin {
+        name: "wr-computer",
+        warn: Tr("Ярлык WinRust Settings", "Adds a Start shortcut using WinRust Settings.", "WinRust Settings のショートカット", "Atalho do WinRust Settings", "WinRust 设置快捷方式"),
+        installed: || start_lnk("WinRust Computer Management").is_file(),
+        actions: (|| install_settings_link("WinRust Computer Management","--administration 4"),|| remove_settings_link("WinRust Computer Management")),
+        bulk: true,
+    },
+    Plugin {
+        name: "wr-firewall",
+        warn: Tr("Ярлык WinRust Settings", "Adds a Start shortcut using WinRust Settings.", "WinRust Settings のショートカット", "Atalho do WinRust Settings", "WinRust 设置快捷方式"),
+        installed: || start_lnk("WinRust Firewall").is_file(),
+        actions: (|| install_settings_link("WinRust Firewall","--administration 5"),|| remove_settings_link("WinRust Firewall")),
+        bulk: true,
+    },
+    Plugin {
+        name: "wr-credentials",
+        warn: Tr("Ярлык WinRust Settings", "Adds a Start shortcut using WinRust Settings.", "WinRust Settings のショートカット", "Atalho do WinRust Settings", "WinRust 设置快捷方式"),
+        installed: || start_lnk("WinRust Credential Manager").is_file(),
+        actions: (|| install_settings_link("WinRust Credential Manager","--administration 6"),|| remove_settings_link("WinRust Credential Manager")),
+        bulk: true,
+    },
+    Plugin {
         name: "rs-term",
         warn: Tr("WinRust Terminal (терминал Warp без аккаунта и облака) скачивается из github.com/limeflash/winrust-terminal: архив 148 МБ, проверяется по хешу. Ничего системного не меняется: папка в Program Files и ярлык «Terminal» в меню Пуск; на панели topbar его открывает Ctrl+Alt+T. Без интернета ставится прежний встроенный rs-term, новый придёт со следующим обновлением.", "WinRust Terminal (Warp's terminal without the account and the cloud) is downloaded from github.com/limeflash/winrust-terminal: a 148 MB archive, checked by its hash. Nothing in the system is changed: a folder in Program Files and a 'Terminal' Start menu shortcut; on the bar, Ctrl+Alt+T opens it. Without internet the old built-in rs-term is installed and the new one comes with the next update.", "WinRust Terminal (アカウントとクラウドを除いた Warp のターミナル) は github.com/limeflash/winrust-terminal からダウンロードされます: 148 MB のアーカイブで、ハッシュで検証されます。システムは何も変更されません: Program Files 内のフォルダーと、スタート メニューの「Terminal」ショートカットのみです。バーでは Ctrl+Alt+T で開きます。インターネットがない場合は従来の内蔵 rs-term がインストールされ、新しいものは次回の更新で入ります。", "O WinRust Terminal (o terminal do Warp sem a conta e a nuvem) é baixado de github.com/limeflash/winrust-terminal: um arquivo de 148 MB, verificado pelo hash. Nada no sistema é alterado: uma pasta em Program Files e um atalho 'Terminal' no menu Iniciar; na barra, Ctrl+Alt+T o abre. Sem internet, o rs-term embutido antigo é instalado e o novo chega com a próxima atualização.", "WinRust Terminal（去掉账户和云端的 Warp 终端）从 github.com/limeflash/winrust-terminal 下载：148 MB 的压缩包，按哈希校验。不更改系统里的任何东西：只在 Program Files 里放一个文件夹，并建一个「Terminal」开始菜单快捷方式；在 topbar 上，Ctrl+Alt+T 打开它。没有网络时会装上原来内置的 rs-term，新终端随下一次更新到来。"),
         installed: term_installed, // WinRust Terminal, or the old built-in one until the next update replaces it
@@ -233,7 +317,9 @@ impl ui::Backend for RealBackend {
         update::look_for_update()
     }
     fn open_releases(&self) {
-        let _ = Command::new("explorer.exe").arg(format!("{}/latest", update::BASE)).spawn();
+        let url=format!("{}/latest",update::BASE);
+        let broker=std::path::PathBuf::from(std::env::var_os("SystemRoot").unwrap_or_else(||r"C:\Windows".into())).join(r"System32\rundll32.exe");
+        let _=winrust_common::proc::spawn_as_user(&broker,&["url.dll,FileProtocolHandler".into(),url]);
     }
     fn sign_out(&self) {
         // the interactive session's, which is not this process's own account when UAC was answered with another administrator's

@@ -501,9 +501,14 @@ fn an_apps_menu_has_its_tabs_and_folders_in_submenus_and_the_tabs_tick_without_c
     assert!(matches!(rows[2], MenuRow::Sub { of: SubOf::Folders, .. }));
     assert!(matches!(rows[3], MenuRow::Item { act: Act::Pin(_), .. }));
     assert!(matches!(rows[4], MenuRow::Item { act: Act::BarPin(_), .. }));
-    assert!(!rows.iter().any(|r| matches!(r, MenuRow::Head(_))) && rows.len() == 5);
+    assert!(!rows.iter().any(|r| matches!(r, MenuRow::Head(_))) && rows.len() == 6);
     assert!(p.menu.as_ref().unwrap().sub.is_none());
 
+    p.open_sub(SubOf::Properties);
+    let sub=&p.menu.as_ref().unwrap().sub.as_ref().unwrap().1;
+    assert!(sub.iter().any(|r|matches!(r,MenuRow::Item{act:Act::AppIcon(_,false),..})));
+    assert!(sub.iter().any(|r|matches!(r,MenuRow::Item{act:Act::AppIcon(_,true),..})));
+    p.menu.as_mut().unwrap().sub=None;
     open_sub_of(&mut p, G_TAG);
     let ticked = |p: &StartPanel| p.menu.as_ref().and_then(|m| m.sub.as_ref()).map(|s| s.1.iter().filter(|r| matches!(r, MenuRow::Item { on: true, .. })).count());
     assert_eq!(ticked(&p), Some(1), "Paint is in Craft");
@@ -569,6 +574,7 @@ fn a_hit_of_the_search_has_the_flat_menu_with_administrator_location_pin_and_the
         .map(|r| match r {
             MenuRow::Item { act: Act::Open(_), hint, .. } => if *hint == "\u{21b5}" { "open+enter" } else { "open" },
             MenuRow::Item { act: Act::Admin(_), .. } => "admin",
+            MenuRow::Sub { of:SubOf::Properties,.. } => "properties",
             MenuRow::Item { act: Act::Reveal(_), .. } => "reveal",
             MenuRow::Item { act: Act::Pin(_), .. } => "pin",
             MenuRow::Item { act: Act::BarPin(_), .. } => "bar",
@@ -580,7 +586,7 @@ fn a_hit_of_the_search_has_the_flat_menu_with_administrator_location_pin_and_the
         })
         .collect();
     let tabs = p.tabs.tabs.len();
-    let mut want = vec!["open+enter", "admin", "reveal", "pin", "bar", "|", "head"];
+    let mut want = vec!["open+enter", "admin", "reveal", "pin", "bar", "properties", "|", "head"];
     want.extend(std::iter::repeat_n("tab", tabs));
     want.extend(["|", "uninstall"]);
     assert_eq!(acts, want);
@@ -1076,7 +1082,7 @@ fn an_apps_menu_offers_uninstall_for_a_desktop_app_and_a_store_app_and_not_for_a
     let settings = middle(p.lay.cell(cell_named(&p, "Settings"), 0.0));
     right_click(&mut p, settings);
     assert!(uninstall_row(&p).is_none() && !has_trash(&p));
-    assert_eq!(p.menu.as_ref().unwrap().rows.len(), 5);
+    assert_eq!(p.menu.as_ref().unwrap().rows.len(), 6);
     assert!(p.escape());
 
     // a folder never has it
@@ -1111,8 +1117,8 @@ fn both_menus_pin_to_the_bar_in_their_place_with_the_state_of_the_bars_own_pin_l
     // the grid's menu: after Open, the tabs and the folders, before the rule over Uninstall; the app that is on the bar offers to leave it
     let paint = middle(p.lay.cell(cell_named(&p, "Paint"), 0.0));
     right_click(&mut p, paint);
-    assert_eq!(bar(&p), (4, 7, G_BAR_UNPIN.to_string(), unpin.to_string()));
-    assert!(matches!(p.menu.as_ref().unwrap().rows[5], MenuRow::Rule) && matches!(p.menu.as_ref().unwrap().rows[6], MenuRow::Item { act: Act::Uninstall(..), .. }));
+    assert_eq!(bar(&p), (4, 8, G_BAR_UNPIN.to_string(), unpin.to_string()));
+    assert!(matches!(p.menu.as_ref().unwrap().rows[6], MenuRow::Rule) && matches!(p.menu.as_ref().unwrap().rows[7], MenuRow::Item { act: Act::Uninstall(..), .. }));
     // the same words and glyph as the bar's own menu of a button
     assert_eq!((G_BAR_UNPIN, G_BAR_PIN), (crate::pins::G_UNPIN_BAR, crate::pins::G_PIN_BAR));
     // choosing it hands the app to the bar's list and closes the menu

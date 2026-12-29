@@ -209,6 +209,14 @@ impl Model {
         ROWS.iter().position(|r| matches!(r.source, Source::Plugin(n) if n == plugin))
     }
 
+    fn unlink_tools(&mut self) {
+        if self.row_of("rust-settings").is_some_and(|r|!self.sel[r]) {
+            for name in selection::SETTINGS_TOOLS {
+                if let Some(r)=self.row_of(name){self.sel[r]=false;}
+            }
+        }
+    }
+
     /// The switch of row `r` is turned; true when something changed. The file manager drags the bar along, and the bar off drags the
     /// file manager off with it (it has no bar to stand on).
     pub fn toggle(&mut self, r: usize) -> bool {
@@ -224,6 +232,7 @@ impl Model {
         {
             self.sel[o] = v;
         }
+        self.unlink_tools();
         true
     }
 
@@ -256,6 +265,7 @@ impl Model {
                 self.sel[o] = v;
             }
         }
+        self.unlink_tools();
     }
 
     /// How many modules are switched on, and how much they weigh.
@@ -317,6 +327,19 @@ mod tests {
 
     fn row(id: &str) -> usize {
         super::super::catalog::index_of(id).unwrap()
+    }
+
+    #[test]
+    fn security_link_tracks_its_shared_runtime() {
+        let mut all=mods(&[]);
+        all.push(ModInfo{name:"wr-security",bulk:true,installed:false});
+        let mut m=Model::new(all);
+        m.toggle(row("settings"));
+        assert!(!m.sel[row("wr-security")]);
+        m.toggle(row("wr-security"));
+        assert!(m.sel[row("settings")] && m.sel[row("wr-security")]);
+        m.toggle(row("settings"));
+        assert!(!m.sel[row("wr-security")]);
     }
 
     #[test]

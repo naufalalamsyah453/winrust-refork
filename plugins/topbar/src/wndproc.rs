@@ -563,6 +563,7 @@ unsafe fn bar_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
         crate::start_icon::CHANGED => bars::invalidate_all(),
         desks_wall::WALL_PICKED => desks_wall::picked(wp, lp),
         // the photo viewer offers a picture for the current desktop (`winrust_common::deskwall::offer_to_bar`): 1 = taken
+        apps::ICON_CHOSEN => { apps::apply_picked(); return 0; }
         WM_COPYDATA if lp != 0 && (*(lp as *const Cds)).dw == winrust_common::deskwall::OFFER => {
             let c = &*(lp as *const Cds);
             let data = if c.p.is_null() { &[][..] } else { std::slice::from_raw_parts(c.p as *const u16, c.cb as usize / 2) };

@@ -83,12 +83,44 @@ fn human(name:&str)->&str{
         "szDriverModelEnglish"=>"Driver model","szDeviceID"=>"Device ID",_=>name
     }
 }
+// Keep provider keys in exports and tooltips. Everyday fields come first on each device.
+const SUMMARY:&[&str]=&["szMachineName","szOSExLongEnglish","szSystemManufacturerEnglish","szSystemModelEnglish","szBIOSEnglish","szProcessorEnglish","szPhysicalMemoryEnglish","szDirectXVersionLongEnglish","szDescription","szDeviceName","szManufacturer","szChipType","szDedicatedMemoryEnglish","szSharedMemoryEnglish","szCurrentModeEnglish","szDriverVersion","szDriverDateEnglish","szName","szFriendlyName","szProductName","szVersion","szFileName"];
+fn readable(name:&str)->String{
+    let label=human(name);
+    if label!=name{return label.to_owned()}
+    let raw=name.strip_suffix("English").or_else(||name.strip_suffix("Localized")).unwrap_or(name);
+    let raw=["sz","dw","ull","b","l","i"].iter().find_map(|p|raw.strip_prefix(*p).filter(|s|s.starts_with(|c:char|c.is_ascii_uppercase()))).unwrap_or(raw);
+    let mut text=String::new();let mut lower=false;
+    for ch in raw.chars(){
+        if lower && ch.is_uppercase(){text.push(' ')}
+        text.push(if ch=='_'{' '}else{ch});
+        lower=ch.is_ascii_lowercase();
+    }
+    text
+}
+fn context(field:&Field,tab:usize)->String{
+    let id=field.group.split('/').nth(1).and_then(|s|s.parse::<usize>().ok());
+    if let Some(i)=id{return format!("{} {}",SECTIONS[tab].0,i.saturating_add(1))}
+    match field.name.as_str(){
+        "szPhysicalMemoryEnglish"=>"Installed RAM",
+        "szDedicatedMemoryEnglish"=>"Video memory on the card",
+        "szSharedMemoryEnglish"=>"RAM available to graphics",
+        "szCurrentModeEnglish"=>"Resolution and refresh rate",
+        "szDirectXVersionLongEnglish"=>"Installed on this computer",
+        "szProcessorEnglish"=>"CPU model and speed",
+        "szDriverVersion"|"szDriverName"|"szDriverDateEnglish"=>"Installed driver",
+        _=>SECTIONS[tab].0
+    }.into()
+}
+fn prioritize(section:&mut Section){
+    section.fields.sort_by_key(|f|SUMMARY.iter().position(|k|*k==f.name).unwrap_or(usize::MAX));
+}
 impl Report{
     fn export(&self)->String{
         let mut out=String::from("WinRust DirectX Diagnostics\r\nRead-only DirectX SDK provider snapshot. Online WHQL checks disabled.\r\nSections marked partial may contain unavailable or truncated data.\r\n\r\n");
         for s in &self.sections{
             out.push_str(&format!("[{}{}]\r\n",s.title,if s.partial{" — partial / unavailable"}else{""}));
-            if s.fields.is_empty(){out.push_str("No entries returned.\r\n");}
+            if s.fields.is_empty(){out.push_str("No devices or components were reported.\r\n");}
             for f in &s.fields{out.push_str(&format!("{} / {}: {}\r\n",f.group,f.name,f.value));}
             out.push_str("\r\n");
         }
@@ -170,6 +202,7 @@ fn collect()->Result<Report,String>{
     for (title,key) in SECTIONS{
         let mut section=Section{title,fields:vec![],partial:false};
         match child(&root,key){Ok(c)=>{let mut count=0;enumerate(&c,key,0,&mut count,&mut section)},Err(_)=>section.partial=true}
+        prioritize(&mut section);
         sections.push(section);
     }
     Ok(Report{sections})
@@ -229,7 +262,7 @@ impl App for DxApp{
         c.text_fit("DirectX Diagnostics",Rect::new(16.0,0.0,(right-28.0).max(1.0),38.0),look::BODY,look::T1,Align::Start);
         if let Some(p)=&mut self.picker{p.draw(c,f,Rect::new(16.0,48.0,w-32.0,h-64.0));return}
         c.text_fit("DirectX and device information",Rect::new(24.0,50.0,w-48.0,34.0),Font::new(23.0,600),look::T1,Align::Start);
-        c.text_fit("Local read-only snapshot · online driver signature checks are off",Rect::new(24.0,88.0,w-48.0,24.0),look::BODY,look::T2,Align::Start);
+        c.text_fit(["Your Windows version, processor, memory and installed DirectX version","Graphics cards, available video memory, resolution and installed drivers","Speakers, microphones and audio drivers","Keyboards, controllers and other input devices","DirectX components installed on your PC","Hardware detected by Windows","Filters used to play audio and video"][self.tab],Rect::new(24.0,88.0,w-48.0,24.0),look::BODY,look::T2,Align::Start);
         let tw=(w-48.0)/SECTIONS.len() as f32;
         for(i,(label,_))in SECTIONS.iter().enumerate(){button(c,f,TAB_FIRST+i as Id,Rect::new(24.0+i as f32*tw,120.0,tw-4.0,32.0),label,if self.tab==i{Kind::Accent}else{Kind::Quiet});}
         c.fill(Rect::new(24.0,166.0,w-48.0,350.0),10.0,look::CARD);
@@ -237,13 +270,13 @@ impl App for DxApp{
             for(i,value)in s.fields.iter().skip(self.page*PAGE).take(PAGE).enumerate(){
                 let y=172.0+i as f32*37.0;let a=Rect::new(32.0,y,w-64.0,36.0);
                 f.item(FIELD_FIRST+i as Id,a);f.tip(format!("{}/{}\n{}",value.group,value.name,value.value));
-                let label=human(&value.name);
-                c.text_fit(label,Rect::new(36.0,y,w*0.33-42.0,22.0),look::BODY,look::T1,Align::Start);
-                c.text_fit(value.group.rsplit('/').next().unwrap_or(&value.group),Rect::new(36.0,y+20.0,w*0.33-42.0,15.0),Font::new(11.0,400),look::T2,Align::Start);
+                let label=readable(&value.name);
+                c.text_fit(&label,Rect::new(36.0,y,w*0.33-42.0,22.0),look::BODY,look::T1,Align::Start);
+                c.text_fit(&context(value,self.tab),Rect::new(36.0,y+20.0,w*0.33-42.0,15.0),Font::new(11.0,400),look::T2,Align::Start);
                 c.text_fit(&value.value,Rect::new(w*0.33,y,w*0.67-38.0,36.0),look::BODY,look::T1,Align::Start);
             }
-            if s.fields.is_empty(){c.text_fit(if s.partial{"Not available from this provider."}else{"No entries returned."},Rect::new(36.0,212.0,w-72.0,48.0),look::BODY,look::T2,Align::Center);}
-            c.text_fit(&format!("{} properties{}",s.fields.len(),if s.partial{" · partial / unavailable values"}else{""}),Rect::new(24.0,522.0,w-270.0,30.0),look::BODY,look::T2,Align::Start);
+            if s.fields.is_empty(){c.text_fit(if s.partial{"Windows did not report information for this category."}else{"No devices or components were reported."},Rect::new(36.0,212.0,w-72.0,48.0),look::BODY,look::T2,Align::Center);}
+            c.text_fit(&format!("{} details{}",s.fields.len(),if s.partial{" · some details unavailable"}else{""}),Rect::new(24.0,522.0,w-270.0,30.0),look::BODY,look::T2,Align::Start);
             if self.page>0{button(c,f,PREV,Rect::new(w-248.0,522.0,76.0,30.0),"Previous",Kind::Quiet);}
             c.text_fit(&format!("{}/{}",self.page+1,self.pages()),Rect::new(w-168.0,522.0,58.0,30.0),look::BODY,look::T2,Align::Center);
             if self.page+1<self.pages(){button(c,f,NEXT,Rect::new(w-106.0,522.0,82.0,30.0),"Next",Kind::Quiet);}
@@ -285,7 +318,7 @@ impl App for DxApp{
     fn wake(&mut self,cx:&mut Cx){if let Some(p)=&mut self.picker{p.poll(cx);}}
     fn message(&mut self,msg:u32,_:usize,_:isize,cx:&mut Cx){
         if msg==READY{if let Some(rx)=&self.pending{match rx.try_recv(){
-            Ok(result)=>{self.pending=None;match result{Ok(r)=>{self.status=if r.sections.iter().any(|s|s.partial){"Snapshot collected with partial sections.".into()}else{"Snapshot collected.".into()};self.report=Some(r);},Err(e)=>self.status=e}}
+            Ok(result)=>{self.pending=None;match result{Ok(r)=>{self.status=if r.sections.iter().any(|s|s.partial){"Some information is unavailable. Hover over a row for technical details.".into()}else{"Hover over any row for details. Driver signatures were not checked online.".into()};self.report=Some(r);},Err(e)=>self.status=e}}
             Err(TryRecvError::Disconnected)=>{self.pending=None;self.status="Diagnostic worker stopped.".into();},Err(TryRecvError::Empty)=>{}
         }}}
         if msg==SAVED{if let Some(rx)=&self.saving{match rx.try_recv(){
@@ -299,6 +332,12 @@ pub fn run(){let code=run_window(Box::new(DxApp::new()),Options{class:"WinRustDi
 #[cfg(test)]
 mod tests{
     use super::*;
+    #[test]
+    fn provider_names_read_like_labels(){
+        assert_eq!(readable("szProductName"),"Product Name");
+        assert_eq!(readable("dwDriverVersion"),"Driver Version");
+        assert_eq!(readable("szDirectXVersionLongEnglish"),"DirectX version");
+    }
     #[test]
     fn report_marks_partial_and_preserves_raw_fields(){
         let (value,partial)=sanitize("GPU\u{202e}\nname");assert!(partial);assert_eq!(value,"GPU  name");

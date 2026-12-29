@@ -36,11 +36,11 @@ impl Tab {
     pub fn columns(self) -> [&'static str; 3] {
         match self {
             Self::Services => ["Service", "State", "Startup"],
-            Self::Tasks => ["Scheduled task", "State", "Folder"],
-            Self::Resources => ["Process (PID)", "CPU / RAM / I/O", "Disk / Network"],
+            Self::Tasks => ["Scheduled job", "State", "Folder"],
+            Self::Resources => ["App and process ID", "CPU / Memory / Data", "Disk / Network"],
             Self::Performance => ["Counter", "Value", "Unit"],
             Self::Computer => ["Tool or device", "Category", "Details"],
-            Self::Firewall => ["Profile or rule", "Enabled", "Defaults or action"],
+            Self::Firewall => ["Network or rule", "Enabled", "Connection policy"],
             Self::Credentials => ["Target", "Type", "User"],
         }
     }
@@ -139,6 +139,12 @@ pub fn parse(data: &[u8]) -> Snapshot {
 }
 
 pub(crate) fn powershell(body: &str, key: &str) -> Result<Vec<u8>, String> {
+    timed_query(body,key,45)
+}
+pub(crate) fn security_action(body:&str,key:&str)->Result<(),String>{
+    timed_query(body,key,24*3600).map(|_|())
+}
+fn timed_query(body:&str,key:&str,seconds:u64)->Result<Vec<u8>,String>{
     let script = r#"$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); function row($a,$b,$c,$k){[Console]::WriteLine((@($a,$b,$c,$k) | ForEach-Object {([string]$_) -replace '[\x00-\x1f]',' '}) -join [char]9)}; function one($all){if($all.Count -ne 1){throw 'not exactly one match'}; $all[0]}; "#;
     let root = system();
     let mut child = Command::new(root.join(r"WindowsPowerShell\v1.0\powershell.exe"))
@@ -157,7 +163,7 @@ pub(crate) fn powershell(body: &str, key: &str) -> Result<Vec<u8>, String> {
         match child.try_wait() {
             Ok(Some(status)) if status.success() => break,
             Ok(Some(_)) => return Err("Windows refused the request or the provider is unavailable.".into()),
-            Ok(None) if start.elapsed() < Duration::from_secs(45) => std::thread::sleep(Duration::from_millis(80)),
+            Ok(None) if start.elapsed() < Duration::from_secs(seconds) => std::thread::sleep(Duration::from_millis(80)),
             _ => { let _ = child.kill(); let _ = child.wait(); return Err("Windows did not answer in time. Refresh to check the result.".into()) }
         }
     }

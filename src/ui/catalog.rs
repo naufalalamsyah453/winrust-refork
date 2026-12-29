@@ -168,7 +168,7 @@ pub const FOLDER_FRONT: &str = "M2.5 9.5A1.5 1.5 0 0 1 4 8h16a1.5 1.5 0 0 1 1.5 
 pub const PULSE_BOX: &str = "M6 3.5h12A3.5 3.5 0 0 1 21.5 7v10a3.5 3.5 0 0 1-3.5 3.5H6A3.5 3.5 0 0 1 2.5 17V7A3.5 3.5 0 0 1 6 3.5z";
 pub const PULSE_LINE: &str = "M5 13h3.2l2-5 3.4 9 2-4H19";
 
-pub static ROWS: [Row; 20] = [
+pub static ROWS: [Row; 32] = [
     Row {
         id: "topbar",
         name: "topbar",
@@ -381,6 +381,90 @@ pub static ROWS: [Row; 20] = [
         replaces: Some(["Settings", "Параметры", "設定", "Configurações", "设置"]),
         new: true,
         source: Source::Plugin("rust-settings"),
+    },
+    Row {
+        id:"wr-security", name:"WinRust Security", group:1, key:"", title:"Security",
+        short:["Check protection, run scans and review threats";5],
+        long:["Check protection, run scans and review threats. Adds a Start menu shortcut and uses the shared WinRust Settings app.";5],
+        icon:GEAR,tile:Tile::Gradient(0x18775d,0x18506b),shot:Shot::Set,
+        size_mb:0.0,ram:"Shared",replaces:None,new:true,source:Source::Plugin("wr-security"),
+    },
+    Row {
+        id:"wr-dxdiag", name:"WinRust DirectX Diagnostics", group:1, key:"", title:"DirectX Diagnostics",
+        short:["See your hardware, graphics, sound and driver details";5],
+        long:["See your hardware, graphics, sound and driver details. Adds a Start menu shortcut and uses the shared WinRust Settings app.";5],
+        icon:GEAR,tile:Tile::Gradient(0x18775d,0x18506b),shot:Shot::Set,
+        size_mb:0.0,ram:"Shared",replaces:None,new:true,source:Source::Plugin("wr-dxdiag"),
+    },
+    Row {
+        id:"wr-sysdm", name:"WinRust System Properties", group:1, key:"", title:"System Properties",
+        short:["Review your computer name, hardware and performance options";5],
+        long:["Review your computer name, hardware and performance options. Adds a Start menu shortcut and uses the shared WinRust Settings app.";5],
+        icon:GEAR,tile:Tile::Gradient(0x18775d,0x18506b),shot:Shot::Set,
+        size_mb:0.0,ram:"Shared",replaces:None,new:true,source:Source::Plugin("wr-sysdm"),
+    },
+    Row {
+        id:"wr-msconfig", name:"WinRust System Configuration", group:1, key:"", title:"System Configuration",
+        short:["Manage startup options and services";5],
+        long:["Manage startup options and services. Adds a Start menu shortcut and uses the shared WinRust Settings app.";5],
+        icon:GEAR,tile:Tile::Gradient(0x18775d,0x18506b),shot:Shot::Set,
+        size_mb:0.0,ram:"Shared",replaces:None,new:true,source:Source::Plugin("wr-msconfig"),
+    },
+    Row {
+        id:"wr-fonts", name:"WinRust Font Viewer", group:1, key:"", title:"Font Viewer",
+        short:["Preview installed fonts and try sample text";5],
+        long:["Preview installed fonts and try sample text. Adds a Start menu shortcut and uses the shared WinRust Settings app.";5],
+        icon:GEAR,tile:Tile::Gradient(0x18775d,0x18506b),shot:Shot::Set,
+        size_mb:0.0,ram:"Shared",replaces:None,new:true,source:Source::Plugin("wr-fonts"),
+    },
+    Row {
+        id:"wr-services", name:"WinRust Services", group:1, key:"", title:"Services",
+        short:["Check background services and their dependencies";5],
+        long:["Check background services and their dependencies. Adds a Start menu shortcut and uses the shared WinRust Settings app.";5],
+        icon:GEAR,tile:Tile::Gradient(0x18775d,0x18506b),shot:Shot::Set,
+        size_mb:0.0,ram:"Shared",replaces:None,new:true,source:Source::Plugin("wr-services"),
+    },
+    Row {
+        id:"wr-tasks", name:"WinRust Task Scheduler", group:1, key:"", title:"Task Scheduler",
+        short:["Review scheduled jobs and manage daily tasks";5],
+        long:["Review scheduled jobs and manage daily tasks. Adds a Start menu shortcut and uses the shared WinRust Settings app.";5],
+        icon:GEAR,tile:Tile::Gradient(0x18775d,0x18506b),shot:Shot::Set,
+        size_mb:0.0,ram:"Shared",replaces:None,new:true,source:Source::Plugin("wr-tasks"),
+    },
+    Row {
+        id:"wr-resources", name:"WinRust Resource Monitor", group:1, key:"", title:"Resource Monitor",
+        short:["See which processes use the most resources";5],
+        long:["See which processes use the most resources. Adds a Start menu shortcut and uses the shared WinRust Settings app.";5],
+        icon:GEAR,tile:Tile::Gradient(0x18775d,0x18506b),shot:Shot::Set,
+        size_mb:0.0,ram:"Shared",replaces:None,new:true,source:Source::Plugin("wr-resources"),
+    },
+    Row {
+        id:"wr-performance", name:"WinRust Performance Monitor", group:1, key:"", title:"Performance Monitor",
+        short:["View CPU and memory trends and export samples";5],
+        long:["View CPU and memory trends and export samples. Adds a Start menu shortcut and uses the shared WinRust Settings app.";5],
+        icon:GEAR,tile:Tile::Gradient(0x18775d,0x18506b),shot:Shot::Set,
+        size_mb:0.0,ram:"Shared",replaces:None,new:true,source:Source::Plugin("wr-performance"),
+    },
+    Row {
+        id:"wr-computer", name:"WinRust Computer Management", group:1, key:"", title:"Computer Management",
+        short:["Find drives, users and administration tools";5],
+        long:["Find drives, users and administration tools. Adds a Start menu shortcut and uses the shared WinRust Settings app.";5],
+        icon:GEAR,tile:Tile::Gradient(0x18775d,0x18506b),shot:Shot::Set,
+        size_mb:0.0,ram:"Shared",replaces:None,new:true,source:Source::Plugin("wr-computer"),
+    },
+    Row {
+        id:"wr-firewall", name:"WinRust Firewall", group:1, key:"", title:"Firewall",
+        short:["Review network profiles and firewall rules";5],
+        long:["Review network profiles and firewall rules. Adds a Start menu shortcut and uses the shared WinRust Settings app.";5],
+        icon:GEAR,tile:Tile::Gradient(0x18775d,0x18506b),shot:Shot::Set,
+        size_mb:0.0,ram:"Shared",replaces:None,new:true,source:Source::Plugin("wr-firewall"),
+    },
+    Row {
+        id:"wr-credentials", name:"WinRust Credential Manager", group:1, key:"", title:"Credential Manager",
+        short:["Manage saved credentials for this account";5],
+        long:["Manage saved credentials for this account. Adds a Start menu shortcut and uses the shared WinRust Settings app.";5],
+        icon:GEAR,tile:Tile::Gradient(0x18775d,0x18506b),shot:Shot::Set,
+        size_mb:0.0,ram:"Shared",replaces:None,new:true,source:Source::Plugin("wr-credentials"),
     },
     Row {
         id: "photo",

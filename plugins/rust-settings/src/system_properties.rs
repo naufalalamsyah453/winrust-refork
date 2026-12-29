@@ -6,7 +6,7 @@ use winrust_ui::{anim::now_ms,core::App,frame::{Button,Cx,Frame,Id,Mods},gfx::{A
 type Rows=Vec<(String,String)>;
 const TABS:[&str;5]=["Computer name","Hardware","Advanced","System protection","Remote access"];
 const NAV:[&str;5]=["Computer","Hardware","Advanced","Protection","Remote"];
-const TAB_HELP:[&str;5]=["Identify this PC and change its name.","Review the devices and hardware in this PC.","Review performance settings and edit environment variables.","Review restore policy and request a restore point.","Review settings for connecting to this PC from another device."];
+const TAB_HELP:[&str;5]=["Identify this PC and change its name.","Review the devices and hardware in this PC.","Adjust performance and the folders or values apps use to find tools.","Check whether Windows can undo system changes and create a restore point.","Review settings for connecting to this PC from another device."];
 const KEYS:[&str;5]=["computer","hardware","advanced","protection","remote"];
 const TAB:Id=40; const CLOSE:Id=10;const COPY:Id=11;const REFRESH:Id=12;const ADMIN:Id=13;
 const ACTION:Id=14;const ENV:Id=15;const BACK:Id=16;const USER:Id=17;const SYSTEM:Id=18;

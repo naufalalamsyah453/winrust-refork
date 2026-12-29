@@ -152,6 +152,11 @@ const SORT_NAME: Id = 227;
 const SORT_SIZE: Id = 228;
 const SORT_MODIFIED: Id = 229;
 const FIRST: Id = 250;
+// Extra visible tiles must not overlap the sidebar button IDs.
+fn row_id(n:usize)->Id { if n<50 {FIRST+n as Id} else {30_000+n as Id} }
+fn row_index(id:Id)->Option<usize>{
+    match id { FIRST..=299=>Some((id-FIRST) as usize), 30_050..=38_191=>Some((id-30_000) as usize), _=>None }
+}
 const MAX_HISTORY: usize = 32;
 const MAX_ENTRIES: usize = 8192;
 const MAX_SELECTION: usize = 64;
@@ -304,6 +309,13 @@ pub struct Picker {
     multiple: bool,
     max_selection: usize,
     page: usize,
+    // Logical rows, shared by grid and details. Keep hit testing on the painted frame.
+    scroll: f32,
+    goal: f32,
+    last_frame: u64,
+    first_item: usize,
+    drawn: usize,
+    inset: f32,
     rows: usize,
     /// The grid view (tiles) instead of the list, and the tiles to a line of it.
     grid: bool,
@@ -349,7 +361,7 @@ impl Picker {
         Self { zoom: Default::default(), media: Default::default(), pitch: 0.0, tile_width: GRID_W, places: Vec::new(), side_page: 0, side_pages: 1, places_rx: None, mode, dir, address: TextField::new(), name,
             entries: Vec::new(), visible: Vec::new(), chosen: Vec::new(), txt,
             filter_name: "Text (*.txt)".into(), title: match mode { Mode::Open => "Open files", Mode::Save => "Save as", Mode::Folder => "Select folder" }.into(), default_ext: "txt".into(), extensions: vec!["txt".into()], compat_groups: None, compat_index: 0, compat_extension: String::new(), multiple: true, max_selection: MAX_SELECTION,
-            page: 0, rows: 3, grid: false, cols: 1, pending: None, ready: false, truncated: false, error: String::new(), preview: false, allow_system: true,allow_new_folder:mode==Mode::Save,folder_name:None,folder_review:None,folder_capture:None,folder_create:None,folder_fitted:false,history:Vec::new(),going_back:false,sort:SortBy::Name,descending:false,list_area:Rect::new(0.0,0.0,0.0,0.0),band_edge:f32::MAX,band_from:None,band:None,banded:false }
+            page: 0, scroll:0.0, goal:0.0, last_frame:0, first_item:0, drawn:0, inset:0.0, rows: 3, grid: false, cols: 1, pending: None, ready: false, truncated: false, error: String::new(), preview: false, allow_system: winrust_common::replacement_file_manager().is_none(),allow_new_folder:mode==Mode::Save,folder_name:None,folder_review:None,folder_capture:None,folder_create:None,folder_fitted:false,history:Vec::new(),going_back:false,sort:SortBy::Name,descending:false,list_area:Rect::new(0.0,0.0,0.0,0.0),band_edge:f32::MAX,band_from:None,band:None,banded:false }
     }
     /// Deterministic, in-memory picture picker for renderers and demo models.
     /// Never starts a scan or checks files on the machine, even when navigating.
@@ -452,7 +464,7 @@ impl Picker {
         }
         self.address.set_text(&dir.to_string_lossy());
         self.ready = false;
-        self.media = Default::default(); self.chosen.clear(); self.entries.clear(); self.visible.clear(); self.page = 0; self.drop_band();
+        self.media = Default::default(); self.chosen.clear(); self.entries.clear(); self.visible.clear(); self.jump(0); self.drop_band();
         self.error.clear(); self.truncated = false;
         if self.mode == Mode::Open { self.name.set_text(""); }
         let (tx, rx) = mpsc::channel();
@@ -518,7 +530,7 @@ impl Picker {
         self.visible = self.entries.iter().enumerate().filter_map(|(i, e)|
             (e.dir || (self.mode != Mode::Folder && (!self.txt || Path::new(&e.name).extension().is_some_and(|ext|self.extensions.iter().any(|n|ext.eq_ignore_ascii_case(n)))))).then_some(i)).collect();
         self.chosen.clear();
-        self.page = 0;
+        self.jump(0);
         self.drop_band();
     }
     /// Where item `n` of the page is, from the top left of the list's items: a row of the list, or a tile of the grid.
@@ -531,6 +543,15 @@ impl Picker {
             let h = if self.pitch > 0.0 { self.pitch } else { 26.0 };
             Rect::new(4.0, n as f32 * h, width - 8.0, h-1.0)
         }
+    }
+    fn stride(&self) -> usize { if self.grid { self.cols.max(1) } else { 1 } }
+    fn jump(&mut self, page: usize) {
+        self.page = page;
+        self.first_item = page * self.rows;
+        self.scroll = (self.first_item / self.stride()) as f32;
+        self.goal = self.scroll;
+        self.inset = 0.0;
+        self.drawn = 0;
     }
     fn pages(&self) -> usize { self.visible.len().div_ceil(self.rows.max(1)).max(1) }
     fn select(&mut self, i: usize, ctrl: bool, cx: &mut Cx) {
@@ -616,8 +637,8 @@ impl Picker {
             band.moved(x, y);
         } else if let Some((px, py, ctrl, shift, before)) = &self.band_from {
             if !drag_threshold(x - px, y - py) { return }
-            let start = self.page * self.rows;
-            let on_page: BTreeSet<usize> = self.visible.iter().skip(start).take(self.rows).enumerate()
+            let start = self.first_item;
+            let on_page: BTreeSet<usize> = self.visible.iter().skip(start).take(self.rows.max(self.drawn)).enumerate()
                 .filter_map(|(k, i)| before.contains(i).then_some(k)).collect();
             self.band = Some(Band::new(self.list_area, 0.0, (*px, *py), (x, y), &on_page, *ctrl, *shift));
             self.banded = true;
@@ -627,9 +648,9 @@ impl Picker {
     /// What the box covers on this page. Ctrl and Shift keep what was picked on other pages; folders are never picked.
     fn band_select(&mut self) {
         let (Some(band), Some((_, _, ctrl, shift, before))) = (&self.band, &self.band_from) else { return };
-        let page: Vec<usize> = self.visible.iter().skip(self.page * self.rows).take(self.rows).copied().collect();
+        let page: Vec<usize> = self.visible.iter().skip(self.first_item).take(self.rows.max(self.drawn)).copied().collect();
         let width = self.list_area.w;
-        let covered = band.select(self.list_area, 0.0, page.len(), |k| self.cell(k, width));
+        let covered = band.select(self.list_area, 0.0, page.len(), |k| { let mut r = self.cell(k, width); r.y -= self.inset; r });
         let mut chosen: Vec<usize> = if *ctrl || *shift { before.iter().copied().filter(|i| !page.contains(i)).collect() } else { Vec::new() };
         chosen.extend(covered.iter().map(|&k| page[k]).filter(|&i| !self.entries[i].dir));
         self.error = if chosen.len() > self.max_selection { format!("Select at most {} files.", self.max_selection) } else { String::new() };
@@ -639,11 +660,12 @@ impl Picker {
         else { self.name.set_text(""); }
     }
     pub fn down(&mut self, id: Id, x: f32, cx: &mut Cx) {
+        self.goal = self.scroll;
         if id == ZOOM && !self.folder_active() { self.drop_band(); self.zoom.drag(x); cx.invalidate(); return; }
         self.drop_band();
         self.banded = false;
         if self.mode == Mode::Open && self.multiple && !self.folder_active() {
-            let row = id >= FIRST && (id - FIRST) < self.rows as Id;
+            let row = row_index(id).is_some_and(|n|n<self.rows.max(self.drawn));
             if let Some((_, y)) = cx.pointer {
                 if self.list_area.contains(x, y) && (id == BACKDROP || row && x >= self.band_edge) {
                     self.band_from = Some((x, y, cx.mods.ctrl, cx.mods.shift, self.chosen.clone()));
@@ -670,7 +692,7 @@ impl Picker {
     }
     pub fn click(&mut self, id: Id, b: Button, cx: &mut Cx) -> Option<Choice> {
         if b != Button::Left { return None; }
-        if self.banded && (id == BACKDROP || id >= FIRST && (id - FIRST) < self.rows as Id) { return None; }
+        if self.banded && (id == BACKDROP || row_index(id).is_some_and(|n|n<self.rows.max(self.drawn))) { return None; }
         if self.folder_active(){
             match id{FOLDER_CANCEL=>self.cancel_folder(cx),FOLDER_REVIEW if self.folder_review.is_none()=>self.review_folder(cx),FOLDER_CREATE=>self.create_folder(cx),_=>{}}
             return None
@@ -709,12 +731,12 @@ impl Picker {
                 }else{self.txt = !self.txt; self.refilter();}
                 None
             }
-            VIEW => { self.grid = !self.grid; self.page = 0; self.drop_band(); None }
-            PREV => { self.page = self.page.saturating_sub(1); None }
-            NEXT => { self.page = (self.page + 1).min(self.pages() - 1); None }
+            VIEW => { self.grid = !self.grid; self.jump(0); self.drop_band(); None }
+            PREV => { self.jump(self.page.saturating_sub(1)); None }
+            NEXT => { self.jump((self.page + 1).min(self.pages() - 1)); None }
             ACCEPT => self.accept(),
-            i if i >= FIRST && (i - FIRST) < self.rows as Id => {
-                if let Some(&n) = self.visible.get(self.page * self.rows + (i - FIRST) as usize) {
+            i if row_index(i).is_some_and(|n|n<self.rows.max(self.drawn)) => {
+                if let Some(&n) = self.visible.get(self.first_item + row_index(i)?) {
                     self.select(n, cx.mods.ctrl, cx);
                 }
                 None
@@ -763,8 +785,9 @@ impl Picker {
         if self.folder_active(){return}
         self.drop_band();
         if cx.mods.ctrl { self.zoom.wheel(dy); cx.invalidate(); return; }
-        if dy > 0.0 { self.page = self.page.saturating_sub(1); }
-        if dy < 0.0 { self.page = (self.page + 1).min(self.pages() - 1); }
+        let end = self.visible.len().div_ceil(self.stride()).saturating_sub(self.rows / self.stride());
+        self.goal = (self.goal - dy * if self.grid { 1.0 } else { 3.0 }).clamp(0.0, end as f32);
+        self.last_frame = 0;
         cx.invalidate();
     }
     /// Draws only into this application's content area. The caller retains its
@@ -893,18 +916,29 @@ impl Picker {
         let scale = self.zoom.scale();
         let available = (foot-row_top-28.0).max(8.0);
         self.tile_width = (GRID_W*scale).min((width-8.0).max(12.0));
-        self.cols = ((width-8.0)/self.tile_width).floor().max(1.0) as usize;
+        let old_stride = self.stride();
+        self.cols = (((width-8.0)/self.tile_width).floor() as usize).clamp(1, 16);
+        let stride = self.stride();
         self.pitch = ((if self.grid { GRID_H } else { 26.0 })*scale).min(available);
-        let lines = (available/self.pitch).floor() as usize;
-        let rows = (lines * if self.grid { self.cols } else { 1 }).clamp(1,50);
-        if rows != self.rows {
-            let start = self.page*self.rows;
-            let anchor = self.visible.iter().enumerate().skip(start).take(self.rows)
-                .find(|(_,i)| self.chosen.contains(i)).map_or(start,|(n,_)| n);
-            self.page = anchor/rows;
+        let lines = ((available/self.pitch).floor() as usize).max(1);
+        let rows = lines * stride;
+        if rows != self.rows || old_stride != stride {
+            let anchor = self.visible.iter().enumerate().skip(self.first_item).take(self.rows)
+                .find(|(_,i)| self.chosen.contains(i)).map_or(self.first_item,|(n,_)| n);
             self.rows = rows;
+            self.jump(anchor / rows);
         }
-        self.page = self.page.min(self.pages()-1);
+        let end = self.visible.len().div_ceil(stride).saturating_sub(lines) as f32;
+        self.goal = self.goal.min(end);
+        let dt = if self.last_frame == 0 { 16 } else { f.now.saturating_sub(self.last_frame).clamp(1, 50) };
+        self.last_frame = f.now;
+        self.scroll += (self.goal - self.scroll) * (1.0 - (-(dt as f32)/55.0).exp());
+        if (self.goal-self.scroll).abs()*self.pitch < 0.35 { self.scroll = self.goal; }
+        else { f.due(f.now+12); }
+        self.first_item = self.scroll.floor() as usize * stride;
+        self.inset = self.scroll.fract()*self.pitch;
+        self.drawn = ((available+self.inset)/self.pitch).ceil() as usize * stride;
+        self.page = if self.scroll >= end { self.pages()-1 } else { self.first_item/rows };
         c.fill(Rect::new(x,foot,w,103.0),0.0,ex::BAR);
         if self.loading() || !self.ready || self.visible.is_empty() {
             let message = if self.loading() { "Reading folder…" } else if !self.ready { "Folder unavailable" } else { "No matching files" };
@@ -914,14 +948,15 @@ impl Picker {
         self.band_edge = if self.grid { f32::MAX } else if columns { modified_x } else if details { type_x } else { f32::MAX };
         if self.mode == Mode::Open && self.multiple { f.item(BACKDROP, self.list_area); }
         if !self.preview {
-            self.media.update(f,self.visible.iter().skip(self.page*self.rows).take(self.rows)
+            self.media.update(f,self.visible.iter().skip(self.first_item).take(self.drawn)
                 .map(|&i| &self.entries[i]).filter(|e| !e.dir).map(|e| self.dir.join(&e.name)));
         }
-        for (n, &i) in self.visible.iter().skip(self.page*self.rows).take(self.rows).enumerate() {
+        f.clipped(c,self.list_area,|c,f| {
+        for (n, &i) in self.visible.iter().skip(self.first_item).take(self.drawn).enumerate() {
             let e = &self.entries[i];
             let cell = self.cell(n,width);
-            let r = Rect::new(left+cell.x,row_top+cell.y,cell.w,cell.h);
-            let hot = f.focusable(FIRST+n as Id,r);
+            let r = Rect::new(left+cell.x,row_top+cell.y-self.inset,cell.w,cell.h);
+            let hot = f.focusable(row_id(n),r);
             f.hand();
             let selected = self.chosen.contains(&i);
             c.fill(r,6.0,if selected { look::accent().alpha(0.20) } else { look::T1.alpha(0.055*hot.hover) });
@@ -959,6 +994,7 @@ impl Picker {
                 if !e.dir { c.text_fit(&size_text(e.size),Rect::new(size_x,r.y,68.0,r.h),ex::SMALL,ex::T3,Align::Start); }
             }
         }
+        });
         if let Some(band) = &self.band { band.draw(c, self.list_area, 0.0); }
         let py=foot-27.0;
         if self.page > 0 { icon_button(c,f,PREV,Rect::new(left+6.0,py,40.0,24.0),icons::BACK,"Previous page",false); }
@@ -1032,6 +1068,16 @@ mod tests {
         assert!(list.entries.iter().any(|e| e.name=="日本語.txt"));
         assert!(text_file(std::ffi::OsStr::new("example.TXT")));
         fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn wheel_preserves_partial_notches_and_sidebar_ids(){
+        let mut cx=Cx::default();
+        let mut p=Picker::blank(Mode::Open,PathBuf::new(),None);
+        p.visible=(0..100).collect();p.rows=10;
+        p.wheel(-0.25,&mut cx);assert_eq!(p.goal,0.75);
+        p.wheel(1.0,&mut cx);assert_eq!(p.goal,0.0);
+        assert_eq!(row_index(PLACE),None);
+        for i in [0,49,50,99]{assert_eq!(row_index(row_id(i)),Some(i));}
     }
     #[test]
     fn ctrl_zoom_keeps_selection_and_does_not_page_or_edit_the_save_name() {

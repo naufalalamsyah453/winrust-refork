@@ -19,8 +19,9 @@ pub(crate) fn canonical_name(n: &str) -> &str {
 /// The programs that open in place of Windows' own (install/standin.rs): never chosen for the user, and never in the safe set.
 pub(crate) const WINDOWS_TOOLS: [&str; 6] = ["rs-notepad", "rs-calc", "rs-regedit", "rs-events", "rs-devices", "rs-diskmgmt"];
 
+pub(crate) const SETTINGS_TOOLS: [&str; 12] = ["wr-security", "wr-dxdiag", "wr-sysdm", "wr-msconfig", "wr-fonts", "wr-services", "wr-tasks", "wr-resources", "wr-performance", "wr-computer", "wr-firewall", "wr-credentials"];
 pub(crate) fn selected_by_default(name: &str, installed: bool) -> bool {
-    (name != RUST_EXPLORER && name != EXPLORER_APP && !WINDOWS_TOOLS.contains(&name)) || installed
+    (name != RUST_EXPLORER && name != EXPLORER_APP && !WINDOWS_TOOLS.contains(&name) && !SETTINGS_TOOLS.contains(&name)) || installed
 }
 
 /// Explicit names and `all` as table indices, in install order whatever the order of the arguments (topbar before rust-explorer); `Err` is the first unknown name.
@@ -70,6 +71,7 @@ pub(crate) fn plan(rows: &[usize], installed: impl Fn(usize) -> bool, wanted: im
 /// A switch that drags another along: rust-explorer needs topbar (on pulls topbar on, topbar off pulls rust-explorer off).
 pub(crate) fn linked(name: &str, on: bool) -> Option<(&'static str, bool)> {
     match (name, on) {
+        (tool, true) if SETTINGS_TOOLS.contains(&tool) => Some(("rust-settings",true)),
         (RUST_EXPLORER, true) => Some(("topbar", true)),
         ("topbar", false) => Some((RUST_EXPLORER, false)),
         _ => None,

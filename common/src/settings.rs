@@ -270,6 +270,12 @@ pub const EXPLORER_STARTING: usize = 1;
 static STATE: std::sync::Mutex<(u32, usize)> = std::sync::Mutex::new((0, 0));
 
 fn run(uri: &str) {
+    if crate::replacement_file_manager().is_some() {
+        if !open_own(uri) && !proc::elevated() {
+            crate::launch::open_associated(uri);
+        }
+        return;
+    }
     let started = {
         // under the lock, so a launch that comes while another one is starting Explorer waits for it, and sees it
         let mut st = STATE.lock().unwrap_or_else(|e| e.into_inner());
@@ -393,6 +399,7 @@ fn own_page(uri: &str) -> Option<&'static str> {
         "ms-settings:appsfeatures" => Some("apps"),
         "ms-settings:defaultapps" => Some("defaultapps"),
         "ms-settings:notifications" => Some("notification"),
+        "windowsdefender:" | "ms-settings:windowsdefender" => Some("--security"),
         "ms-settings:privacy" | "ms-settings:privacy-webcam" | "ms-settings:privacy-microphone" | "ms-settings:privacy-location" => Some("privacy"),
         "ms-settings:keyboard" | "ms-settings:mousetouchpad" | "ms-settings:typing" => Some("keyboard"),
         "ms-settings:dateandtime" | "ms-settings:regionformatting" => Some("dateandtime"),
