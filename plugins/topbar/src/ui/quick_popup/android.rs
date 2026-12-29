@@ -1,8 +1,11 @@
 //! Android-style quick controls. Stored order and actions are shared with the WinRust layout.
 use super::*;
 
+pub(super) const FIRST_SLIDER: f32 = PAD + 44.0;
+pub(super) const ROW: f32 = 32.0 + GAP;
+
 pub(super) fn top(bright: bool) -> f32 {
-    PAD + 44.0 + if bright { 40.0 } else { 0.0 }
+    FIRST_SLIDER + if bright { 2.0 * ROW } else { ROW }
 }
 
 pub(super) fn power(g: &Geo) -> Rect {

@@ -48,6 +48,7 @@
 
 | Milestone | Scope as of 22 December 2026 |
 | --- | --- |
+| v0.8.84 | Android Control Center stacks brightness and volume above the tiles while keeping audio output selection. |
 | v0.8.83 | Matching Android volume and brightness sliders, improved media detection and audio app fallback. |
 | v0.8.82 | Optional Android-style Control Center, right-click shortcuts and sliding taskbar panels. |
 | v0.8.81 | WinRust Dialog adds a draggable scrollbar, keyboard navigation and visible file ranges. |
@@ -90,6 +91,10 @@
 | [v0.8.38](https://github.com/naufalalamsyah453/winrust-refork/releases/tag/v0.8.38) | Administration, interactive DxDiag routing, standard file dialog assistance and multiselect. |
 | [v0.8.37](https://github.com/naufalalamsyah453/winrust-refork/releases/tag/v0.8.37) | Published from [PR #3](https://github.com/naufalalamsyah453/winrust-refork/pull/3). P0 baseline and the P1 features below. |
 | Next | Desktop checks of the COM file picker (events, customization), P3 and wider picker compatibility. Third-party notifications remain deferred. |
+
+### Changes in v0.8.84
+
+- Brightness and volume now line up vertically above the Android quick controls. Volume moves up when brightness is unavailable. The speaker icon toggles mute and the Sound row still opens the output picker.
 
 ### Changes in v0.8.83
 
