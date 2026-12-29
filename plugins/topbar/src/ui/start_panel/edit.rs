@@ -184,8 +184,8 @@ impl StartPanel {
                 v.push(MenuRow::Head(String::from_utf16_lossy(&app.path).trim_end_matches('\0').to_string()));
                 if apps::has_place(app) { v.push(item(G_REVEAL, "Open file location", Act::Reveal(app.clone()))); }
                 v.push(MenuRow::Rule);
-                v.push(item(G_OPEN, "Change icon…", Act::AppIcon(app.clone(), false)));
-                v.push(item(G_OUT, "Restore original icon", Act::AppIcon(app.clone(), true)));
+                v.push(item(G_OPEN, t!("Изменить значок…","Change icon…",ja:"アイコンの変更…",pt:"Alterar ícone…",zh:"更改图标…"), Act::AppIcon(app.clone(), false)));
+                v.push(item(G_OUT, t!("Вернуть исходный значок","Restore original icon",ja:"元のアイコンに戻す",pt:"Restaurar ícone original",zh:"还原原始图标"), Act::AppIcon(app.clone(), true)));
             }
             SubOf::Tabs => {
                 for (t, tab) in self.tabs.tabs.iter().enumerate() {
@@ -251,7 +251,7 @@ impl StartPanel {
                 }
                 v.push(self.start_pin_row(app));
                 v.push(self.bar_row(app));
-                v.push(MenuRow::Sub { icon:G_REVEAL, label:"Properties".into(), note:String::new(), of:SubOf::Properties });
+                v.push(MenuRow::Sub { icon:G_PROPERTIES, label:t!("Свойства","Properties",ja:"プロパティ",pt:"Propriedades",zh:"属性").to_string(), note:String::new(), of:SubOf::Properties });
                 // a destructive row stands apart, in the danger colour (as "Delete tab" does)
                 if let Some(r) = (self.removal)(app) {
                     v.push(MenuRow::Rule);
@@ -271,7 +271,7 @@ impl StartPanel {
                 }
                 v.push(self.start_pin_row(app));
                 v.push(self.bar_row(app));
-                v.push(MenuRow::Sub { icon:G_REVEAL, label:"Properties".into(), note:String::new(), of:SubOf::Properties });
+                v.push(MenuRow::Sub { icon:G_PROPERTIES, label:t!("Свойства","Properties",ja:"プロパティ",pt:"Propriedades",zh:"属性").to_string(), note:String::new(), of:SubOf::Properties });
                 if !self.tabs.tabs.is_empty() {
                     v.push(MenuRow::Rule);
                     v.push(MenuRow::Head(t!("Показывать во вкладках", "Show in tabs", ja: "タブに表示", pt: "Mostrar nas abas", zh: "显示在标签页中").to_string()));

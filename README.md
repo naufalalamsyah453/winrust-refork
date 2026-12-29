@@ -90,14 +90,14 @@
 
 ### Changes in v0.8.80
 
-- **WinRust Security** opens from the optional Start shortcut or `rust-settings.exe --security`. It queries Windows providers directly. Review Defender detections, run a quick, full or folder scan, update protection, inspect device health or open the firewall rule manager. Review changes before applying them. Some queries require administrator rights.
+- **WinRust Security** opens from the optional Start shortcut or `rust-settings.exe --security`. It queries Windows providers directly. Review Defender detections, run a quick, full, file, folder or offline scan, update protection, inspect device health or open the firewall rule manager. Review changes before applying them. Some queries require administrator rights.
 - **Installer** offers twelve individual Start shortcuts backed by WinRust Settings. Selecting a tool also selects Settings. Removing a shortcut leaves the other tools available. If upgrading an existing installation, run the installer to select new shortcuts.
 - **Start** offers Properties for pinned and searched apps, including Change icon and Restore original icon. The private per-user image leaves the executable and Windows shortcut intact.
 - **WinRust Dialog** scrolls by rows with fractional wheel input, clipping and smooth movement. Ctrl+wheel still zooms. Task Manager requests focus on visible launches without promoting itself to always-on-top.
 - **DirectX Diagnostics** leads with familiar hardware information, with provider names retained in tooltips and text exports. Administration tools have contextual guidance.
 - **Show in folder** uses Rust Explorer from the media viewers, recognized Explorer commands and supported shell requests. A third-party program that explicitly starts Windows Explorer can still bypass folder associations. Explorer remains available for shell recovery and uninstall.
 
-WinRust Security is a client of installed protection providers. It does not replace Defender's engine, change enterprise policy, or emulate protected Windows consent screens. Family management opens Microsoft Family Safety. It does not include offline scan, quarantine restoration, all Windows Hello enrollment flows or all enterprise security settings. A failed query is not evidence that a PC is protected.
+WinRust Security is a client of installed protection providers. It does not replace Defender's engine, change enterprise policy, or emulate protected Windows consent screens. Family management opens Microsoft Family Safety. Offline scanning requires administrator approval, Windows Recovery, active Defender and an unprotected system drive. It does not include quarantine restoration, all Windows Hello enrollment flows or all enterprise security settings. A failed query is not evidence that a PC is protected.
 
 ### Changes in v0.8.77
 

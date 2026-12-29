@@ -119,7 +119,8 @@ pub fn settings_tool_command(file: &str, args: &str) -> Option<(std::path::PathB
     if let Some((exe, tab)) = system_properties_command(file, args) {
         return Some((exe, vec!["--system-properties".into(), tab.into()]));
     }
-    let mode=if system_configuration_target(file,args){"--system-configuration"}
+    let mode=if args.trim().is_empty() && (file.eq_ignore_ascii_case("windowsdefender:") || file.eq_ignore_ascii_case("ms-settings:windowsdefender")){"--security"}
+        else if system_configuration_target(file,args){"--system-configuration"}
         else if directx_diagnostics_target(file,args){"--directx-diagnostics"}else{return None};
     let exe = std::path::PathBuf::from(std::env::var_os("ProgramFiles")?).join(r"rust-settings\rust-settings.exe");
     exe.is_file().then_some((exe,vec![mode.into()]))

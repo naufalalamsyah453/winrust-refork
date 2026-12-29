@@ -192,7 +192,6 @@ fn main() {
                 .unwrap_or_else(fm::model::pc_dir);
             let code=fm::open(dir,None);
             winrust_ui::window::quit(code as u32);
-            return;
         }
         // control.exe opens its own window; explorer.exe given a namespace address opens it directly (no folder verb involved)
         // Only the "open" verb of folders is ours: control.exe and explorer.exe <address> both come back here through it

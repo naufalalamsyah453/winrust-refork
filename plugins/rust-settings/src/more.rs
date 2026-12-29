@@ -579,7 +579,7 @@ pub fn privacy_rows() -> Vec<Group> {
         Line::new(Row::Info(t!("Неизвестные приложения (SmartScreen)", "Unknown apps (SmartScreen)", ja: "不明なアプリ (SmartScreen)", pt: "Apps desconhecidos (SmartScreen)", zh: "未知应用 (SmartScreen)").into(), sec.smart.clone()))
             .subtitle(t!("WinRust пока не подписан, поэтому Windows может один раз предупредить при установке", "WinRust isn\u{2019}t signed yet, so Windows may warn once when you install it"))
             .tile(Tile::Quiet(look::SHIELD_INFO)),
-        Line::new(Row::Item(t!("Открыть Безопасность Windows", "Open Windows Security", ja: "Windows セキュリティを開く", pt: "Abrir a Segurança do Windows", zh: "打开 Windows 安全中心").into(), String::new(), Cmd::OpenSecurity)).key("sec:open").subtitle(t!("Проверки, исключения, защита от шифровальщиков", "Scans, exclusions, ransomware protection")),
+        Line::new(Row::Item(t!("Открыть Безопасность Windows", "Open WinRust Security", ja: "Windows セキュリティを開く", pt: "Abrir a Segurança do Windows", zh: "打开 Windows 安全中心").into(), String::new(), Cmd::OpenSecurity)).key("sec:open").subtitle(t!("Проверки, исключения, защита от шифровальщиков", "Scans, exclusions, ransomware protection")),
     ];
     let tab = pv_tab();
     let c = o.consent(tab);

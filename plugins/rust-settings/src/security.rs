@@ -3,13 +3,13 @@ use crate::admin_ops::{self as ops, Entry, Snapshot};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use winrust_ui::{
     core::App,frame::{Button,Cx,Frame,Id,Mods},gfx::{Align,Canvas,Font,Rect},
-    widgets::{caption,look,button::{button,Kind},picker::{Picker,Choice}},
+    widgets::{caption,look,button::{button,Kind},picker::{Picker,Choice,Mode}},
     window::{Options,run as run_window,quit,post},
 };
 const READY:u32=0x8001;
 const PAGE:usize=8;
 const TABS:[(&str,&str);10]=[
-    ("Overview","Check your security providers and see what needs attention."),
+    ("Overview","Check your antivirus, real-time protection and network firewalls."),
     ("Virus & threat protection","Scan your PC and check when Microsoft Defender last updated."),
     ("Protection history","Review recent detections. A past detection does not mean the threat is still active."),
     ("Account protection","Check your sign-in identity, administrator access and account protections."),
@@ -25,7 +25,7 @@ r#"try {Get-CimInstance -Namespace root/SecurityCenter2 -ClassName AntiVirusProd
 try {$d=Get-MpComputerStatus;row 'Microsoft Defender' $d.AMRunningMode 'Antivirus mode' '';flag 'Real-time protection' $d.RealTimeProtectionEnabled;flag 'Definitions out of date' $d.DefenderSignaturesOutOfDate;row 'Active threats' (@(Get-MpThreat | Where-Object IsActive).Count) 'Reported by Defender' ''}catch{row 'Defender status' 'Unavailable' 'Check service or policy' ''}
 try {Get-NetFirewallProfile -PolicyStore ActiveStore | ForEach-Object {flag ($_.Name+' firewall') ($_.Enabled -eq 'True')}}catch{row 'Firewall' 'Unavailable' '' ''}"#,
 r#"$d=Get-MpComputerStatus;flag 'Antivirus' $d.AntivirusEnabled;flag 'Real-time protection' $d.RealTimeProtectionEnabled;flag 'Tamper protection' $d.IsTamperProtected;row 'Security intelligence' $d.AntivirusSignatureVersion $d.AntivirusSignatureLastUpdated '';row 'Last quick scan' $d.QuickScanEndTime '' '';row 'Last full scan' $d.FullScanEndTime '' '';flag 'Behavior monitoring' $d.BehaviorMonitorEnabled;flag 'Network inspection' $d.NISEnabled;row 'Engine version' $d.AMEngineVersion '' '';row 'Defender platform' $d.AMProductVersion '' '';flag 'Restart needed' $d.RebootRequired"#,
-r#"$known=@{};Get-MpThreat | ForEach-Object {$known[[string]$_.ThreatID]=$_.ThreatName;if($_.IsActive){row 'Active threat' $_.ThreatName 'Attention required' ''}};Get-MpThreatDetection | Sort-Object InitialDetectionTime -Descending | Select-Object -First 200 | ForEach-Object {$name=$known[[string]$_.ThreatID];if(!$name){$name='Threat '+$_.ThreatID};$state=if($_.ActionSuccess){'Action succeeded'}else{'Review needed'};row $name $_.InitialDetectionTime $state ''}"#,
+r#"$known=@{};Get-MpThreat | ForEach-Object {$known[[string]$_.ThreatID]=$_.ThreatName;if($_.IsActive){row 'Active threat' $_.ThreatName 'Attention required' ''}};Get-MpThreatDetection | Sort-Object InitialDetectionTime -Descending | Select-Object -First 200 | ForEach-Object {$name=$known[[string]$_.ThreatID];if(!$name){$name='Threat '+$_.ThreatID};$state=if($_.ActionSuccess){'Action succeeded'}else{'Review needed'};row $name $_.InitialDetectionTime $state '';foreach($resource in $_.Resources){row 'Affected item' $resource '' ''}}"#,
 r#"$who=[Security.Principal.WindowsIdentity]::GetCurrent();row 'Current session' $who.Name 'Windows account' '';flag 'Elevated access' ([Security.Principal.WindowsPrincipal]::new($who).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator));flag 'User Account Control' ((Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Policies\System').EnableLUA -eq 1);try {Get-LocalUser | Where-Object SID -eq $who.User | ForEach-Object {row 'Account type' $_.PrincipalSource '' '';flag 'Password required' $_.PasswordRequired;row 'Last sign-in' $_.LastLogon '' ''}}catch{row 'Local account details' 'Unavailable' '' ''}"#,
 r#"Get-NetFirewallProfile -PolicyStore ActiveStore | ForEach-Object {flag ($_.Name+' firewall') ($_.Enabled -eq 'True');row ($_.Name+' defaults') ('Inbound: '+$_.DefaultInboundAction) ('Outbound: '+$_.DefaultOutboundAction) ''};Get-NetConnectionProfile | ForEach-Object {row 'Connected network' $_.Name $_.NetworkCategory ''}"#,
 r#"$s=Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Explorer' -Name SmartScreenEnabled -ErrorAction SilentlyContinue;row 'SmartScreen setting' $s.SmartScreenEnabled 'Local preference' '';try {$p=Get-MpPreference;row 'Unwanted apps' (mode $p.PUAProtection) 'Defender' '';row 'Network protection' (mode $p.EnableNetworkProtection) 'Defender' ''}catch{row 'Defender settings' 'Unavailable' '' ''};try {$m=Get-ProcessMitigation -System;row 'Data execution prevention' $m.DEP.Enable 'System default' '';row 'Control flow guard' $m.CFG.Enable 'System default' ''}catch{row 'Exploit protection' 'Unavailable' '' ''}"#,
@@ -39,7 +39,7 @@ fn query(tab:usize)->Snapshot{
     let bytes=ops::powershell(&format!("{PRELUDE}{}",SOURCES[tab]),"")?;
     ops::parse(&bytes)
 }
-const ACTIONS:[(&str,&str,&str);9]=[
+const ACTIONS:[(&str,&str,&str);11]=[
     ("Quick scan","Scan common places where threats hide.","Start-MpScan -ScanType QuickScan"),
     ("Full scan","Scan the entire PC. This may take several hours.","Start-MpScan -ScanType FullScan"),
     ("Scan folder","Review the selected folder before scanning.","Start-MpScan -ScanType CustomScan -ScanPath $env:WR_KEY"),
@@ -49,8 +49,10 @@ const ACTIONS:[(&str,&str,&str);9]=[
     ("Protect folders","Block untrusted apps from changing protected folders. Some apps may stop saving files.","Set-MpPreference -EnableControlledFolderAccess Enabled; if([int](Get-MpPreference).EnableControlledFolderAccess -ne 1){throw 'Not applied'}"),
     ("Block unwanted apps","Enable blocking of potentially unwanted apps.","Set-MpPreference -PUAProtection Enabled; if([int](Get-MpPreference).PUAProtection -ne 1){throw 'Not applied'}"),
     ("Remove threats","Ask Defender to remove all active threats. This may delete files.","Remove-MpThreat"),
+    ("Scan file","Scan this file with Microsoft Defender.","Start-MpScan -ScanType CustomScan -ScanPath $env:WR_KEY"),
+    ("Restart & scan","Save your work first. Microsoft Defender Offline will restart this PC.",r#"$b=Get-BitLockerVolume -MountPoint $env:SystemDrive; if(!$b -or [int]$b.ProtectionStatus -ne 0){throw 'Check drive protection'}; $d=Get-MpComputerStatus;if(!$d.AntivirusEnabled -or $d.AMRunningMode -ne 'Normal'){throw 'Defender is not active'};Start-MpWDOScan"#),
 ];
-fn actions(tab:usize)->&'static [usize]{match tab{0=>&[0,3],1=>&[0,1,2,3,4],2=>&[8],4=>&[5],5=>&[7],9=>&[6],_=>&[]}}
+fn actions(tab:usize)->&'static [usize]{match tab{0=>&[0,3,4],1=>&[0,1,9,2,10],2=>&[8],4=>&[5],5=>&[7],9=>&[6],_=>&[]}}
 struct Security{
     tab:usize,page:usize,rows:Vec<Entry>,status:String,rx:Option<Receiver<Snapshot>>,
     confirm:Option<usize>,picker:Option<Picker>,folder:String,
@@ -59,15 +61,15 @@ impl Security{
     fn load(&mut self,action:Option<usize>,cx:&mut Cx){
         if self.rx.is_some(){return}
         let tab=self.tab;
-        let folder=self.folder.clone();
+        let folder=if matches!(action,Some(2|9)){self.folder.clone()}else{String::new()};
         self.confirm=None;self.rows.clear();self.page=0;
         self.status=action.map_or_else(||"Checking this PC…".into(),|i|format!("{} in progress…",ACTIONS[i].0));
         let (tx,rx)=mpsc::channel();self.rx=Some(rx);
         let hwnd=cx.hwnd();
         std::thread::spawn(move||{
-            let result=(||{
+            let result:Snapshot=(||{
                 if let Some(i)=action {
-                    ops::security_action(ACTIONS[i].2,&folder)?;
+                    ops::security_action(ACTIONS[i].2,&folder).map_err(|e| if i==10 {"Offline scan could not start. Check administrator rights, drive encryption, Defender and Windows Recovery.".to_string()}else{e})?;
                 }
                 query(tab)
             })();
@@ -77,8 +79,10 @@ impl Security{
     }
     fn pick(&mut self,choice:Choice,cx:&mut Cx){
         self.picker=None;
-        if let Choice::Folder(path)=choice {
-            self.folder=path.to_string_lossy().into_owned();self.confirm=Some(2);
+        match choice{
+            Choice::Folder(path)=>{self.folder=path.to_string_lossy().into_owned();self.confirm=Some(2);}
+            Choice::Open(mut paths) if paths.len()==1=>{self.folder=paths.remove(0).to_string_lossy().into_owned();self.confirm=Some(9);}
+            _=>{}
         }
         cx.invalidate();
     }
@@ -113,7 +117,14 @@ impl App for Security{
         c.fill(Rect::new(x,152.0,width,352.0),12.0,look::CARD);
         if let Some(i)=self.confirm{
             txt(c,ACTIONS[i].1,x+16.0,180.0,width-32.0);
-            if i==2{txt(c,&self.folder,x+16.0,226.0,width-32.0);}
+            if matches!(i,2|9){
+                f.item(119,Rect::new(x+16.0,226.0,width-32.0,32.0));f.tip(self.folder.clone());
+                txt(c,&self.folder,x+16.0,226.0,width-32.0);
+            }
+            if i==10{
+                txt(c,"Requires an administrator, active Defender and Windows Recovery.",x+16.0,218.0,width-32.0);
+                txt(c,"Blocked when BitLocker is active or cannot be checked.",x+16.0,252.0,width-32.0);
+            }
             button(c,f,60,Rect::new(x+16.0,292.0,200.0,35.0),ACTIONS[i].0,Kind::Accent);
             button(c,f,61,Rect::new(x+228.0,292.0,110.0,35.0),"Cancel",Kind::Quiet);
         } else {
@@ -128,6 +139,7 @@ impl App for Security{
             if self.rx.is_none(){
                 let list=actions(self.tab);let bw=(width/list.len().max(1) as f32).min(174.0);
                 for (j,&i) in list.iter().enumerate(){button(c,f,40+i as Id,Rect::new(x+j as f32*bw,518.0,bw-6.0,34.0),ACTIONS[i].0,Kind::Quiet);}
+                if self.tab==1{button(c,f,68,Rect::new(14.0,506.0,214.0,34.0),"Update definitions",Kind::Quiet);}
                 if self.tab==4{button(c,f,65,Rect::new(x+180.0,518.0,165.0,34.0),"Firewall rules",Kind::Quiet);}
                 if self.tab==8{button(c,f,66,Rect::new(x,518.0,210.0,34.0),"Microsoft Family Safety",Kind::Quiet);}
                 button(c,f,62,Rect::new(x,h-56.0,108.0,34.0),"Refresh",Kind::Quiet);
@@ -142,15 +154,19 @@ impl App for Security{
         if b!=Button::Left{return}
         if let Some(p)=&mut self.picker{if let Some(choice)=p.click(id,b,cx){self.pick(choice,cx)}return}
         if self.rx.is_some(){return}
+        if self.confirm.is_some() && !matches!(id,60|61|20..=29){return}
         match id {
             20..=29=>{self.tab=(id-20) as usize;self.load(None,cx);}
             42 if self.tab==1=>self.picker=Some(Picker::folder_with_title(None,"Scan a folder",cx).local_only()),
-            40..=48 if actions(self.tab).contains(&((id-40) as usize))=>self.confirm=Some((id-40)as usize),
+            49 if self.tab==1=>self.picker=Some(Picker::new(Mode::Open,None,None,cx).local_only()),
+            50 if self.tab==1 && !winrust_common::proc::elevated()=>self.status="Reopen as administrator to review the offline scan.".into(),
+            40..=50 if actions(self.tab).contains(&((id-40) as usize))=>self.confirm=Some((id-40)as usize),
             60=>if self.confirm.is_some(){self.load(self.confirm,cx)},
             61=>self.confirm=None,
             62=>self.load(None,cx),
             63=>self.page=self.page.saturating_sub(1),
             64 if (self.page+1)*PAGE<self.rows.len()=>self.page+=1,
+            68 if self.tab==1=>self.confirm=Some(3),
             65=>self.start_tool(false,"--administration 5"),
             66=>{let _=winrust_common::proc::spawn_as_user(&ops::system().join("rundll32.exe"),&["url.dll,FileProtocolHandler".into(),"https://account.microsoft.com/family".into()]);}
             67=>self.start_tool(true,&format!("--security {}",self.tab)),
@@ -190,6 +206,13 @@ pub fn run(tab:usize){
 #[cfg(test)]
 mod tests{
     use super::*;
+    #[test]
+    fn provider_scripts_parse_without_executing_security_actions(){
+        if std::env::var_os("GITHUB_ACTIONS").is_none(){return}
+        let all=SOURCES.iter().map(|s|format!("{PRELUDE}{s}")).chain(ACTIONS.iter().map(|a|a.2.to_owned())).collect::<Vec<_>>().join("\n");
+        // The source is input to the parser only. No scan, reboot or configuration change in CI.
+        ops::powershell(r#"$tokens=$null;$errors=$null;[void][System.Management.Automation.Language.Parser]::ParseInput($env:WR_KEY,[ref]$tokens,[ref]$errors);if($errors.Count){throw 'syntax'}"#,&all).unwrap();
+    }
     #[test] fn every_security_action_has_a_review_and_a_provider(){
         for tab in 0..TABS.len(){assert!(!SOURCES[tab].is_empty());for &i in actions(tab){assert!(!ACTIONS[i].1.is_empty() && !ACTIONS[i].2.is_empty());}}
         assert!(ACTIONS[2].2.contains("$env:WR_KEY"));

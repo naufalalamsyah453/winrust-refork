@@ -284,6 +284,11 @@ pub(crate) fn run_as(h: HWND, p: &Path) { shell_call(h, Some("runas"), p, None, 
 /// from the internet (ERROR_CANCELLED) without showing the warning at all (measured on 10.0.28000), so nothing started.
 /// `done` gets the shell's answer (`ShellExecuteW`'s: 33 and up started it, the rest is an `SE_ERR_*` or a Windows error) on that thread.
 pub(crate) fn shell_call(h: HWND, verb: Option<&str>, p: &Path, args: Option<&str>, done: impl FnOnce(isize) + Send + 'static) {
+    if matches!(verb,None|Some("open")|Some("explore"))
+        && winrust_common::files::route_explorer(&p.to_string_lossy(),args.unwrap_or("")) {
+        done(33);
+        return;
+    }
     let routed = if matches!(verb, None | Some("open") | Some("runas")) {
         winrust_common::launch::settings_tool_command(&p.to_string_lossy(), args.unwrap_or(""))
             .map(|(exe, opts)| (exe, opts.join(" ")))

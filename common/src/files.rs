@@ -69,8 +69,28 @@ impl Target {
 
 /// Non-elevated Run commands only. Preserve native shell addresses and unrecognized switches.
 pub fn route_explorer(exe: &str, args: &str) -> bool {
-    windows_explorer(exe)
-        && crate::replacement_file_manager().is_some_and(|fm| Target::explorer_args(args).is_some_and(|target| target.launch(&fm)))
+    if !windows_explorer(exe){return false}
+    let Some(fm)=crate::replacement_file_manager() else{return false};
+    if let Some(target)=Target::explorer_args(args) {
+        // Once recognized, a failed launch must not retry with explorer.exe.
+        let _=target.launch(&fm);
+        return true;
+    }
+    if let Some(address)=namespace(args) {
+        let _=crate::proc::spawn_as_user(&fm,&[address.to_string()]);
+        return true;
+    }
+    false
+}
+
+pub fn namespace(args:&str)->Option<&str>{
+    let s=args.trim().trim_matches('"');
+    let lower=s.to_ascii_lowercase();
+    let direct=lower.strip_prefix("/e,").unwrap_or(&lower);
+    if (direct.starts_with("shell:") || direct.starts_with("::{")) && !direct.starts_with("shell:appsfolder") && !direct.contains('"') {
+        return Some(&s[s.len()-direct.len()..]);
+    }
+    None
 }
 
 /// `exe` names Windows' own Explorer: the bare name, or `explorer.exe` in the Windows folder.
@@ -85,6 +105,12 @@ pub fn windows_explorer(exe: &str) -> bool {
 mod tests {
     use super::Target;
 
+    #[test]
+    fn known_locations_can_be_forwarded_without_capturing_store_apps() {
+        assert_eq!(super::namespace("/e,shell:Downloads"),Some("shell:Downloads"));
+        assert_eq!(super::namespace("shell:AppsFolder\\Example"),None);
+        assert_eq!(super::namespace("https://example.com"),None);
+    }
     #[test]
     fn a_real_file_and_folder_are_the_file_managers_but_shell_addresses_stay_in_windows() {
         let dir = std::env::current_dir().unwrap();
