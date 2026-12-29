@@ -564,6 +564,7 @@ const MENU_ROW: f32 = 34.0;
 /// A tile the left button went down on and still holds.
 #[derive(Clone, Copy, Debug)]
 struct Held {
+    since: std::time::Instant,
     tile: usize,
     /// Where the button went down and where the pointer is now.
     press: (f32, f32),
@@ -911,6 +912,9 @@ impl Content for QuickPanel {
                     0 | MORE => self.go(Page::Wifi),
                     1 => self.host.settings("ms-settings:bluetooth", cx),
                     2 => self.host.settings("ms-settings:network-airplanemode", cx),
+                    3 => self.host.settings("ms-settings:easeofaccess", cx),
+                    4 => self.host.settings("ms-settings:powersleep", cx),
+                    5 => self.host.settings("ms-settings:colors", cx),
                     6 => self.host.settings("ms-settings:network-mobilehotspot", cx),
                     7 => self.host.settings("ms-settings:nightlight", cx),
                     8 | BRIGHT => self.host.settings("ms-settings:display", cx),
@@ -987,7 +991,7 @@ impl Content for QuickPanel {
         if self.power_menu { return false; }
         let Some(tile) = usize::try_from(id).ok().filter(|&i| i < 9 && self.page == Page::Main) else { return false };
         let Some(from) = qs_order::slot_of(&self.order, &self.present, tile) else { return false };
-        self.held = Some(Held { tile, press: (x, y), at: (x, y), from, to: from, live: false, over: false });
+        self.held = Some(Held { since: std::time::Instant::now(), tile, press: (x, y), at: (x, y), from, to: from, live: false, over: false });
         true
     }
 

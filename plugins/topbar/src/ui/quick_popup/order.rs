@@ -137,7 +137,11 @@ impl QuickPanel {
         if h.live {
             self.reorder(h.tile, h.to);
         } else if !qs_order::is_drag(h.press, h.at) {
-            self.activate_tile(h.tile, cx);
+            if self.android && !self.editing && h.since.elapsed().as_millis() >= 500 {
+                self.click(h.tile as i32, Button::Right, cx);
+            } else {
+                self.activate_tile(h.tile, cx);
+            }
         }
     }
 
