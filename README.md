@@ -48,6 +48,7 @@
 
 | Milestone | Scope as of 22 December 2026 |
 | --- | --- |
+| v0.8.83 | Matching Android volume and brightness sliders, improved media detection and audio app fallback. |
 | v0.8.82 | Optional Android-style Control Center, right-click shortcuts and sliding taskbar panels. |
 | v0.8.81 | WinRust Dialog adds a draggable scrollbar, keyboard navigation and visible file ranges. |
 | v0.8.80 | WinRust Security, optional Start tools, custom app icons, smoother file picking, foreground and Explorer routing fixes. |
@@ -89,6 +90,11 @@
 | [v0.8.38](https://github.com/naufalalamsyah453/winrust-refork/releases/tag/v0.8.38) | Administration, interactive DxDiag routing, standard file dialog assistance and multiselect. |
 | [v0.8.37](https://github.com/naufalalamsyah453/winrust-refork/releases/tag/v0.8.37) | Published from [PR #3](https://github.com/naufalalamsyah453/winrust-refork/pull/3). P0 baseline and the P1 features below. |
 | Next | Desktop checks of the COM file picker (events, customization), P3 and wider picker compatibility. Third-party notifications remain deferred. |
+
+### Changes in v0.8.83
+
+- Android Control Center uses the same track and marker for volume and brightness. Mute and the output device picker remain available.
+- Control Center polls media independently of Dynamic Island. When a playing media session is unavailable, the card can show the app producing audio across connected outputs. Playback buttons are disabled on audio-only cards.
 
 ### Changes in v0.8.82
 
