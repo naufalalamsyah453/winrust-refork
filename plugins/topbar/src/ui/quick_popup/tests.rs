@@ -374,7 +374,7 @@ fn android_edit_and_power_do_not_trigger_tiles() {
 }
 
 #[test]
-fn android_drag_and_long_press_do_not_toggle_radios() {
+fn android_drag_and_right_click_do_not_toggle_radios() {
     let (mut p, log) = panel(qs_order::DEFAULT, &[]);
     p.android = true;
     p.arrange(true);
@@ -387,9 +387,10 @@ fn android_drag_and_long_press_do_not_toggle_radios() {
     p.released(0, &mut cx);
     assert_eq!(p.order[7], 0);
     p.arrange(true);
-    assert!(p.grab(0, to.cx(), to.cy()));
-    p.held.as_mut().unwrap().since -= std::time::Duration::from_secs(1);
-    p.released(0, &mut cx);
+    let id = p.hit(to.cx(), to.cy()).unwrap();
+    assert_eq!(id, 0);
+    p.click(id, Button::Right, &mut cx);
+    p.released(id, &mut cx);
     assert!(p.page == Page::Wifi);
     assert!(log.borrow().clicks.is_empty());
 }
