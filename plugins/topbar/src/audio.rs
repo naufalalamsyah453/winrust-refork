@@ -231,3 +231,36 @@ mod tests {
         assert!(super::hex12_runs(id).any(|r| r == "3c0b4f89b9ff"));
     }
 }
+
+/// Audio-only fallback for applications without a Windows media transport session.
+/// Sample levels on every render endpoint, including per-app output overrides.
+pub(crate) fn audible_app() -> Option<String> {
+    use windows::Win32::Media::Audio::{AudioSessionStateActive, Endpoints::IAudioMeterInformation, IAudioSessionControl2, IAudioSessionManager2};
+    use windows::core::Interface;
+    let devices = enumerator()?;
+    let mut loudest = 0.0001_f32;
+    let mut name = None;
+    // SAFETY: the caller runs in an MTA. All COM interfaces stay on this worker.
+    unsafe {
+        let outputs = devices.EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE).ok()?;
+        for i in 0..outputs.GetCount().ok()? {
+            let Ok(device) = outputs.Item(i) else { continue };
+            let Ok(manager) = device.Activate::<IAudioSessionManager2>(CLSCTX_ALL, None) else { continue };
+            let Ok(sessions) = manager.GetSessionEnumerator() else { continue };
+            for j in 0..sessions.GetCount().unwrap_or(0) {
+                let Ok(session) = sessions.GetSession(j) else { continue };
+                if session.GetState().ok() != Some(AudioSessionStateActive) { continue; }
+                let Ok(meter) = session.cast::<IAudioMeterInformation>() else { continue };
+                let Ok(level) = meter.GetPeakValue() else { continue };
+                if level <= loudest { continue; }
+                let Ok(pid) = session.cast::<IAudioSessionControl2>().and_then(|s| s.GetProcessId()) else { continue };
+                if pid == 0 || pid == std::process::id() { continue; }
+                if let Some(path) = crate::appid::exe_of_pid(pid) {
+                    loudest = level;
+                    name = Some(crate::appid::stem_title(&path));
+                }
+            }
+        }
+    }
+    name
+}

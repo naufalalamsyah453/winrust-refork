@@ -17,6 +17,14 @@ fn slider(c: &mut Canvas<'_>, f: &mut Frame<'_>, id: i32, track: Rect, v: f32, f
     });
 }
 
+/// Both Android tracks use the same 14 DIP end stops as slider_value.
+fn android_slider(c: &mut Canvas<'_>, r: Rect, value: i32, fill: Rgba) {
+    let x = r.x + 14.0 + (r.w - 28.0) * value.clamp(0, 100) as f32 / 100.0;
+    c.fill(r, 10.0, Rgba::white(0.12));
+    c.fill(Rect::new(r.x, r.y, x - r.x, r.h), 7.0, fill);
+    c.fill(Rect::new(x - 2.0, r.y - 3.0, 4.0, r.h + 6.0), 2.0, INK);
+}
+
 /// The battery of the footer: `r` is the 24x13 box of its drawing (a 26x14 grid), the charge fills the inside.
 fn battery(c: &mut Canvas<'_>, r: Rect, pct: i32, ink: Rgba) {
     let k = r.w / 26.0;
@@ -186,18 +194,18 @@ impl QuickPanel {
         let icon = if shown == 0 { SPEAKER_0 } else if shown < 40 { SPEAKER_1 } else { SPEAKER_2 };
         c.icon(icon, (g.mute.cx(), g.mute.cy()), 19.0, 2.0, INK.mix(MUTED, mute_t), 0.0);
         let fill = accent.accent_fill().mix(Rgba::white(0.18), mute_t);
-        slider(c, f, VOL, g.vol, shown as f32 / 100.0, fill);
+        if self.android {
+            android_slider(c, g.vol, shown, fill);
+        } else {
+            slider(c, f, VOL, g.vol, shown as f32 / 100.0, fill);
+        }
         let num = if muted { t!("Выкл.", "Muted", ja: "ミュート", pt: "Mudo", zh: "静音").to_string() } else { format!("{vol}%") };
         c.text(&num, g.vol_num, Font::new(13.0, 600).tabular(), DIM.mix(MUTED, mute_t), Align::End);
         if let Some(b) = self.st.bright {
             c.icon(SUN, (g.bright_icon.cx(), g.bright_icon.cy()), 19.0, 2.0, INK, 0.0);
+            let b = if self.android && f.press == Some(BRIGHT) { self.bright_v } else { b };
             if self.android {
-                let r = g.bright;
-                let value = if f.press == Some(BRIGHT) { self.bright_v } else { b };
-                let x = r.x + 14.0 + (r.w - 28.0) * value.clamp(0, 100) as f32 / 100.0;
-                c.fill(r, 10.0, Rgba::white(0.12));
-                c.fill(Rect::new(r.x, r.y, x-r.x, r.h), 7.0, accent.accent_fill());
-                c.fill(Rect::new(x-2.0, r.y-3.0, 4.0, r.h+6.0), 2.0, INK);
+                android_slider(c, g.bright, b, accent.accent_fill());
             } else {
                 slider(c, f, BRIGHT, g.bright, b as f32 / 100.0, accent);
             }
@@ -228,7 +236,7 @@ impl QuickPanel {
         }
         let playing = self.st.media.as_ref().is_some_and(|m| m.playing);
         for (j, (r, d)) in g.buttons.iter().zip([PREVIOUS, if playing { PAUSE } else { PLAY }, NEXT]).enumerate() {
-            let live = self.st.media.is_some();
+            let live = self.st.media.as_ref().is_some_and(|m| m.controls);
             let hot = if live { f.hover(MEDIA + j as i32, 250, EASE) } else { 0.0 };
             c.fill(Rect::new(r.x, r.y, r.w, r.h), 20.0, Rgba::white(0.1 * hot));
             let main = self.android && live && j == 1;

@@ -71,6 +71,9 @@ fn a_pointer_under_the_knob_means_its_value() {
 /// A machine that only writes down what the panel asks of it.
 #[derive(Default)]
 struct Log {
+    commands: Vec<u8>,
+    volumes: Vec<i32>,
+    outputs: Vec<String>,
     clicks: Vec<usize>,
     saved: Vec<Order>,
     scans: usize,
@@ -97,11 +100,11 @@ impl Host for Fake {
     fn reorder(&mut self, order: &Order) {
         self.log.borrow_mut().saved.push(*order);
     }
-    fn volume(&mut self, _percent: i32) {}
+    fn volume(&mut self, percent: i32) { self.log.borrow_mut().volumes.push(percent); }
     fn mute(&mut self) {}
-    fn audio_set(&mut self, _input: bool, _id: &str) {}
+    fn audio_set(&mut self, input: bool, id: &str) { if !input { self.log.borrow_mut().outputs.push(id.into()); } }
     fn brightness(&mut self, _percent: i32, _done: bool) {}
-    fn media(&mut self, _cmd: u8) {}
+    fn media(&mut self, cmd: u8) { self.log.borrow_mut().commands.push(cmd); }
     fn settings(&mut self, _uri: &'static str, _cx: &mut Cx) {}
     fn wifi_open(&mut self) {}
     fn wifi_scan(&mut self) {
@@ -393,4 +396,38 @@ fn android_drag_and_right_click_do_not_toggle_radios() {
     p.released(id, &mut cx);
     assert!(p.page == Page::Wifi);
     assert!(log.borrow().clicks.is_empty());
+}
+
+#[test]
+fn android_volume_and_output_picker_remain_independent() {
+    let (mut p, log) = panel(qs_order::DEFAULT, &[]);
+    p.android = true;
+    p.bright = true;
+    p.arrange(true);
+    let mut cx = Cx::default();
+    let g = p.geo();
+    assert_eq!((g.vol.x, g.vol.w, g.vol.h), (g.bright.x, g.bright.w, g.bright.h));
+    for x in [g.vol.x, g.vol.cx(), g.vol.x + g.vol.w] {
+        assert_eq!(p.hit(x, g.vol.cy()), Some(VOL));
+        p.drag(VOL, x, g.vol.cy());
+    }
+    assert_eq!(log.borrow().volumes, [0, 50, 100]);
+    assert_eq!(p.hit(g.device.cx(), g.device.cy()), Some(DEVICE));
+    p.click(DEVICE, Button::Left, &mut cx);
+    assert!(p.toggle);
+    p.slide.set(true, 0, true);
+    p.click(DEV + 1, Button::Left, &mut cx);
+    assert_eq!(log.borrow().outputs, ["WH-1000XM5"]);
+}
+
+#[test]
+fn audio_only_cards_cannot_control_an_unrelated_player() {
+    let (mut p, log) = panel(qs_order::DEFAULT, &[]);
+    let mut cx = Cx::default();
+    p.st.media = Some(Media { playing: true, ..Media::default() });
+    p.click(MEDIA + 1, Button::Left, &mut cx);
+    assert!(log.borrow().commands.is_empty());
+    p.st.media.as_mut().unwrap().controls = true;
+    p.click(MEDIA + 1, Button::Left, &mut cx);
+    assert_eq!(log.borrow().commands, [1]);
 }

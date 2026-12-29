@@ -104,7 +104,7 @@ impl qp::Host for Demo {
             tiles,
             vol: self.vol,
             bright: self.bright,
-            media: self.media.then(|| qp::Media { title: "Midnight City".into(), artist: "M83".into(), playing: true }),
+            media: self.media.then(|| qp::Media { controls: true, title: "Midnight City".into(), artist: "M83".into(), playing: true }),
             battery: self.battery,
             audio: std::rc::Rc::new(demo_audio()),
         }

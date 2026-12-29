@@ -31,7 +31,6 @@ fn radios() -> Vec<Radio> {
 
 /// Reads the radios again (one thread at a time).
 pub fn refresh() {
-    refresh_media();
     if PENDING.swap(true, Relaxed) {
         return; // one is queued and has not started: it will read what this one would
     }
@@ -353,46 +352,88 @@ fn set_windows_night_light(on: bool) -> bool {
 
 // ---- media (#166): what plays now, through Windows' media sessions (the same source as the volume flyout's player) ----
 
-#[derive(Clone, Default)]
-pub struct Media {
-    pub title: String,
-    pub artist: String,
-    pub playing: bool,
+use crate::ui::quick_popup::Media;
+use std::time::{Duration, Instant};
+
+// Only the panel poller writes these snapshots. An empty island event cannot clear them.
+type Snapshot = std::sync::Mutex<Option<(Instant, Media)>>;
+static TRANSPORT: Snapshot = std::sync::Mutex::new(None);
+static AUDIO_ONLY: Snapshot = std::sync::Mutex::new(None);
+
+fn recent(cache: &Snapshot, ttl: Duration) -> Option<Media> {
+    cache.lock().unwrap().as_ref().filter(|(at, _)| at.elapsed() < ttl).map(|(_, m)| m.clone())
 }
 
-pub static MEDIA: std::sync::Mutex<Option<Media>> = std::sync::Mutex::new(None);
+fn choose_media(transport: Option<Media>, audio: Option<Media>) -> Option<Media> {
+    match transport {
+        Some(m) if m.playing => Some(m),
+        other => audio.or(other),
+    }
+}
+
+pub(crate) fn current_media() -> Option<Media> {
+    let transport = recent(&TRANSPORT, Duration::from_secs(3));
+    let audio = recent(&AUDIO_ONLY, Duration::from_millis(2400));
+    choose_media(transport, audio)
+}
 
 fn session() -> Option<windows::Media::Control::GlobalSystemMediaTransportControlsSession> {
     use windows::Media::Control::GlobalSystemMediaTransportControlsSessionManager as M;
-    unsafe { let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED); }
     let manager = M::RequestAsync().ok()?.join().ok()?;
     crate::now_playing::select_session(&manager)
 }
 
 static MEDIA_PENDING: AtomicBool = AtomicBool::new(false);
+static AUDIO_PENDING: AtomicBool = AtomicBool::new(false);
+
+fn poll(pending: &'static AtomicBool, read: fn()) {
+    if pending.swap(true, Relaxed) { return; }
+    std::thread::spawn(move || {
+        struct Reset(&'static AtomicBool);
+        impl Drop for Reset {
+            fn drop(&mut self) { self.0.store(false, Relaxed); }
+        }
+        let _pending = Reset(pending);
+        let Some(_runtime) = crate::now_playing::MediaRuntime::init() else { return };
+        read();
+    });
+}
+
 pub(crate) fn refresh_media() {
-    if MEDIA_PENDING.swap(true, Relaxed) { return; }
-    std::thread::spawn(|| { read_media(); MEDIA_PENDING.store(false, Relaxed); });
+    poll(&MEDIA_PENDING, read_media);
+    // A slow or unavailable transport broker must not block the audio meter.
+    if !recent(&TRANSPORT, Duration::from_secs(2)).is_some_and(|m| m.playing) {
+        poll(&AUDIO_PENDING, || {
+            if let Some(title) = crate::audio::audible_app() {
+                let m = Media { title, artist: "App audio".into(), playing: true, controls: false };
+                *AUDIO_ONLY.lock().unwrap() = Some((Instant::now(), m));
+            }
+        });
+    }
 }
 
 fn read_media() {
     use windows::Media::Control::GlobalSystemMediaTransportControlsSessionPlaybackStatus as S;
-    let m = session().and_then(|s| {
+    let m = session().map(|s| {
         let p = s.TryGetMediaPropertiesAsync().ok().and_then(|a| a.join().ok());
         let playing = s.GetPlaybackInfo().and_then(|i| i.PlaybackStatus()).is_ok_and(|st| st == S::Playing);
         let title = p.as_ref().and_then(|p| p.Title().ok()).map(|t| t.to_string()).filter(|t| !t.trim().is_empty()).unwrap_or_else(|| crate::now_playing::source_name(&s));
         let artist = p.as_ref().and_then(|p| p.Artist().ok()).map(|t| t.to_string()).unwrap_or_default();
-        Some(Media { title, artist, playing })
+        Media { title, artist, playing, controls: true }
     });
-    *MEDIA.lock().unwrap() = m;
+    let m = m.or_else(|| crate::now_playing::now().map(|t| Media {
+        title: t.title, artist: t.artist, playing: t.playing, controls: true,
+    }));
+    if let Some(m) = m {
+        if m.playing { *AUDIO_ONLY.lock().unwrap() = None; }
+        *TRANSPORT.lock().unwrap() = Some((Instant::now(), m));
+    }
 }
 
 /// 0 previous, 1 play / pause, 2 next.
 pub fn media(cmd: u8) {
-    if let Some(m) = MEDIA.lock().unwrap().as_mut().filter(|_| cmd == 1) {
-        m.playing = !m.playing; // the button follows the click at once
-    }
     std::thread::spawn(move || {
+        let Some(_runtime) = crate::now_playing::MediaRuntime::init() else { return };
         if let Some(s) = session() {
             let _ = match cmd {
                 0 => s.TrySkipPreviousAsync().and_then(|a| a.join()),
@@ -401,13 +442,26 @@ pub fn media(cmd: u8) {
             };
             std::thread::sleep(std::time::Duration::from_millis(300)); // the player needs a moment to report the new track
         }
-        read_media();
+        refresh_media();
         crate::now_playing::refresh(); // the island's button has followed the click already: this is what the player made of it
     });
 }
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn prefer_playing_transport_and_keep_audio_only_results_read_only() {
+        use super::{Media, choose_media};
+        let audio = Media { title: "Browser".into(), playing: true, ..Media::default() };
+        let mut track = Media { title: "Track".into(), controls: true, ..Media::default() };
+        assert!(choose_media(None, None).is_none());
+        assert!(!choose_media(None, Some(audio.clone())).unwrap().controls);
+        assert_eq!(choose_media(Some(track.clone()), None).unwrap().title, "Track");
+        assert_eq!(choose_media(Some(track.clone()), Some(audio.clone())).unwrap().title, "Browser");
+        track.playing = true;
+        assert!(choose_media(Some(track), Some(audio)).unwrap().controls);
+    }
+
     #[test]
     fn the_tile_switches_winrust_settings_filter_on_at_the_saved_strength() {
         assert_eq!(super::night_arg(true, Some(4200)), "4200");
