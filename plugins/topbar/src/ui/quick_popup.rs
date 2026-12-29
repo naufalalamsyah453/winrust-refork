@@ -389,7 +389,9 @@ fn layout_geo(sh: Sheet, has_bright: bool, device_w: f32, list_h: f32, android: 
     // the card: padding 10 12 12 and 8 between; the list's box takes its height and cancels its 8 of margin while it is empty
     let shown = (list_h + GAP) * sh.list;
     let sound_y = y + 10.0 + shown;
-    let h = 10.0 + shown + 26.0 + GAP + 32.0 + if has_bright && !android { GAP + 32.0 } else { 0.0 } + 12.0;
+    // Android keeps only device selection in the Sound card.
+    let card_rows = if android { 0.0 } else if has_bright { 2.0 } else { 1.0 };
+    let h = 10.0 + shown + 26.0 + card_rows * (GAP + 32.0) + 12.0;
     let sound = Rect::new(PAD, y, INNER, h);
     let (x0, x1) = (sound.x + 12.0, sound.x + sound.w - 12.0);
     let wrap = Rect::new(x0, y + 10.0, x1 - x0, list_h * sh.list);
@@ -399,11 +401,10 @@ fn layout_geo(sh: Sheet, has_bright: bool, device_w: f32, list_h: f32, android: 
         let track = Rect::new(x0 - 4.0 + 32.0 + 10.0, top + 2.0, (x1 - 40.0 - 10.0) - (x0 - 4.0 + 32.0 + 10.0), 28.0);
         (Rect::new(x0 - 4.0, top, 32.0, 32.0), track, Rect::new(x1 - 40.0, top, 40.0, 32.0))
     };
-    let (mute, vol, vol_num) = row(sound_y + 26.0 + GAP);
-    let (bright_icon, bright, bright_num) = row(sound_y + 26.0 + GAP + 32.0 + GAP);
-    let (bright_icon, bright, bright_num) = if android {
-        row(PAD + 44.0)
-    } else { (bright_icon, bright, bright_num) };
+    let volume_y = if android { android::top(has_bright) - android::ROW } else { sound_y + 26.0 + GAP };
+    let brightness_y = if android { android::FIRST_SLIDER } else { volume_y + 32.0 + GAP };
+    let (mute, vol, vol_num) = row(volume_y);
+    let (bright_icon, bright, bright_num) = row(brightness_y);
     let media = Rect::new(PAD, y + h + GAP, INNER, if android { 80.0 } else { 58.0 });
     let buttons = std::array::from_fn(|i| Rect::new(media.x + media.w - 8.0 - 40.0 * (3 - i) as f32, media.cy() - 20.0, 40.0, 40.0));
     let foot = Rect::new(PAD, media.y + media.h + GAP, INNER, 40.0);

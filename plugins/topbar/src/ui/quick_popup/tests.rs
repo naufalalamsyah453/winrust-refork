@@ -349,8 +349,14 @@ fn android_controls_share_hit_targets_and_keep_hidden_tiles_out() {
         assert_eq!(p.hit(more.cx(), more.cy()), Some(MORE));
         if bright {
             assert_eq!(p.hit(g.bright.cx(), g.bright.cy()), Some(BRIGHT));
-            assert!(g.bright.y + g.bright.h < g.tiles[0].y);
+            assert_eq!(g.vol.y - g.bright.y, 40.0);
+            assert_eq!(g.mute.x, g.bright_icon.x);
+            assert_eq!(g.vol_num.x, g.bright_num.x);
+        } else {
+            assert_eq!(g.vol.y, PAD + 46.0);
         }
+        assert!(g.vol.y + g.vol.h < g.tiles[0].y);
+        assert_eq!(p.hit(g.mute.cx(), g.mute.cy()), Some(MUTE));
         assert_eq!(p.hit(g.vol.cx(), g.vol.cy()), Some(VOL));
         assert_eq!(p.hit(g.buttons[1].cx(), g.buttons[1].cy()), Some(MEDIA + 1));
     }
@@ -416,6 +422,10 @@ fn android_volume_and_output_picker_remain_independent() {
     p.click(DEVICE, Button::Left, &mut cx);
     assert!(p.toggle);
     p.slide.set(true, 0, true);
+    let expanded = p.geo();
+    assert_eq!(expanded.vol.y, g.vol.y);
+    assert_eq!(expanded.bright.y, g.bright.y);
+    assert_eq!(p.hit(expanded.device.cx(), expanded.device.cy()), Some(DEVICE));
     p.click(DEV + 1, Button::Left, &mut cx);
     assert_eq!(log.borrow().outputs, ["WH-1000XM5"]);
 }
