@@ -481,6 +481,16 @@ impl qp::Host for Live {
         }
     }
 
+    fn confirm_power(&mut self, restart: bool, cx: &mut ui::panel::Cx) {
+        // Reuse the taskbar confirmation, even if the dedicated power buttons are hidden.
+        cx.close_then(move || {
+            // SAFETY: called on the bar thread after dismissing quick settings.
+            let Some(a) = (unsafe { anchor(CLOCK) }) else { return };
+            let kind = if restart { ui::power_popup::Kind::Restart } else { ui::power_popup::Kind::Shutdown };
+            ui::panel::open(Box::new(ui::power_popup::PowerPanel::new(kind, power_run)), a);
+        });
+    }
+
     fn volume(&mut self, percent: i32) {
         // SAFETY: the master volume of the default endpoint.
         unsafe { set_volume(percent) }

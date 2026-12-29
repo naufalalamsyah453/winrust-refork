@@ -256,6 +256,7 @@ impl MenuPanel {
 }
 
 impl Content for MenuPanel {
+    fn taskbar_slide(&self) -> bool { true }
     fn id(&self) -> Id {
         Id::Menu
     }

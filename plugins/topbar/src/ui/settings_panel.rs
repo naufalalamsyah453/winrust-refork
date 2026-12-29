@@ -140,6 +140,8 @@ const ISLAND_FOLD: i32 = 694; // its "fold to a thin line"
 const START_HOME: i32 = 960;
 const CAPTION_STYLE: i32 = 1030;
 const WINDOW_MOTION: i32 = 1040;
+const PANEL_MOTION: i32 = 1120;
+const CONTROL_LAYOUT: i32 = 1130;
 const START_MOTION: i32 = 1080; // + 0 zoom, 1 slide up
 const DESK_MENU: i32 = 1090; // + 0 full, 1 short list
 const TRANSFER_ENGINE: i32 = 1050;
@@ -1001,7 +1003,7 @@ impl SettingsPanel {
                         label: t!("Движение интерфейса", "Interface motion", ja: "インターフェイスの動き", pt: "Movimento da interface", zh: "界面动效"),
                         opts: vec![t!("Полные", "Full", ja: "フル", pt: "Completas", zh: "完整"), t!("Короткие", "Reduced", ja: "控えめ", pt: "Reduzidas", zh: "精简"), t!("Выкл.", "Off", ja: "オフ", pt: "Desl.", zh: "关闭")],
                         cur: style::anim() as usize,
-                    }, R::Seg { base: WINDOW_MOTION, label: "Minimize / restore animation", opts: vec!["Off", "Screen center", "Taskbar icon"], cur: style::window_motion() as usize }, R::Seg { base: START_MOTION, label: "Start menu animation", opts: vec!["Zoom", "Slide up"], cur: style::start_motion() as usize }, R::Seg { base: DESK_MENU, label: "Desktop right-click menu", opts: vec!["Full", "Simple"], cur: style::desk_menu() as usize }],
+                    }, R::Seg { base: WINDOW_MOTION, label: "Minimize / restore animation", opts: vec!["Off", "Screen center", "Taskbar icon"], cur: style::window_motion() as usize }, R::Seg { base: START_MOTION, label: "Start menu animation", opts: vec!["Zoom", "Slide up"], cur: style::start_motion() as usize }, R::Seg { base: PANEL_MOTION, label: "Taskbar panel animation", opts: vec!["Default", "Slide"], cur: usize::from(style::PANEL_SLIDE.get()) }, R::Seg { base: DESK_MENU, label: "Desktop right-click menu", opts: vec!["Full", "Simple"], cur: style::desk_menu() as usize }],
                 },
                 Grp { title: "File transfer", rows: vec![R::Seg {base:TRANSFER_ENGINE,label:"Copy engine (experimental)",opts:vec!["Stable","Adaptive"],cur:usize::from(style::ADAPTIVE_TRANSFER.get())}] },
             ],
@@ -1107,7 +1109,7 @@ impl SettingsPanel {
                 label: t!("Значки программ", "App icons", ja: "アプリのアイコン", pt: "Ícones dos aplicativos", zh: "应用图标"),
                 opts: vec![t!("Авто", "Auto", ja: "自動", pt: "Auto", zh: "自动"), "16 px", "20 px", "24 px", "28 px", "32 px"],
                 cur: style::APP_ICON_SIZES.iter().position(|&s| s == style::app_icon()).unwrap_or(0),
-            }, R::Link(START_ICON, Row::new("M3 3h8v8H3zM13 3h8v8h-8zM3 13h8v8H3zM13 13h8v8h-8z", "Start button icon").chevron()), R::Seg {
+            }, R::Seg { base: CONTROL_LAYOUT, label: "Control center layout", opts: vec!["WinRust", "Android"], cur: usize::from(style::ANDROID_QS.get()) }, R::Link(START_ICON, Row::new("M3 3h8v8H3zM13 3h8v8h-8zM3 13h8v8H3zM13 13h8v8h-8z", "Start button icon").chevron()), R::Seg {
                 base: START_LAYOUT,
                 label: t!("Меню Пуск", "Start menu layout", ja: "スタートメニューのレイアウト", pt: "Layout do menu Iniciar", zh: "开始菜单布局"),
                 opts: vec![t!("Полноэкранный", "Fullscreen", ja: "全画面", pt: "Tela inteira", zh: "全屏"), "Windows 11"],
@@ -1759,6 +1761,8 @@ impl Content for SettingsPanel {
                     self.say(cx,match mode{style::WindowMotion::Off=>"Window motion: Off",style::WindowMotion::Center=>"Window motion: Screen center",style::WindowMotion::Icon=>"Window motion: Taskbar icon"});
                 } else { self.say(cx,"Could not save window motion setting. Check WinRust folder permissions."); }
             }
+            i if (PANEL_MOTION..PANEL_MOTION + 2).contains(&i) => style::PANEL_SLIDE.set(i == PANEL_MOTION + 1),
+            i if (CONTROL_LAYOUT..CONTROL_LAYOUT + 2).contains(&i) => style::ANDROID_QS.set(i == CONTROL_LAYOUT + 1),
             i if (START_MOTION..START_MOTION + 2).contains(&i) => style::set_start_motion(style::StartMotion::ALL[(i - START_MOTION) as usize]),
             i if (DESK_MENU..DESK_MENU + 2).contains(&i) => style::set_desk_menu(style::DeskMenu::ALL[(i - DESK_MENU) as usize]),
             i if (TRANSFER_ENGINE..TRANSFER_ENGINE+2).contains(&i) => style::ADAPTIVE_TRANSFER.set(i==TRANSFER_ENGINE+1),

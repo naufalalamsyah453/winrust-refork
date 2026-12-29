@@ -36,7 +36,10 @@ impl QuickPanel {
             if carried == Some(i) {
                 continue;
             }
-            let (col, row) = cell(slot);
+            let (col, row) = if self.android {
+                let r = self.slot_rect(slot);
+                (r.cx(), r.cy())
+            } else { cell(slot) };
             if snap {
                 self.pos[i].0.snap(col);
                 self.pos[i].1.snap(row);
@@ -50,6 +53,12 @@ impl QuickPanel {
     /// Where the carried tile is, as a column and a row: as far from its slot as the pointer is from where it took the
     /// tile, and never outside the grid (the cards below are not a place for a tile).
     pub(super) fn carried(&self, h: &Held) -> (f32, f32) {
+        if self.android {
+            let r = self.slot_rect(h.from);
+            let bottom = self.slot_rect(8).cy();
+            return ((r.cx() + h.at.0 - h.press.0).clamp(PAD, W-PAD),
+                    (r.cy() + h.at.1 - h.press.1).clamp(self.slot_rect(0).cy(), bottom));
+        }
         let (col, row) = cell(h.from);
         let rows = self.count().div_ceil(3).max(1);
         ((col + (h.at.0 - h.press.0) / PITCH.0).clamp(0.0, 2.0), (row + (h.at.1 - h.press.1) / PITCH.1).clamp(0.0, (rows - 1) as f32))
@@ -80,8 +89,12 @@ impl QuickPanel {
             self.cancel();
             return;
         }
-        let at = grid_rect(self.carried(&h));
-        let to = qs_order::drop_slot((at.cx(), at.cy()), (PAD, PAD), PITCH, 3, self.count());
+        let to = if self.android {
+            self.nearest_slot(x, y)
+        } else {
+            let at = grid_rect(self.carried(&h));
+            qs_order::drop_slot((at.cx(), at.cy()), (PAD, PAD), PITCH, 3, self.count())
+        };
         if to != h.to {
             h.to = to;
             self.held = Some(h);
@@ -124,12 +137,25 @@ impl QuickPanel {
         if h.live {
             self.reorder(h.tile, h.to);
         } else if !qs_order::is_drag(h.press, h.at) {
-            self.host.tile(h.tile, cx);
+            self.activate_tile(h.tile, cx);
+        }
+    }
+
+    pub(super) fn activate_tile(&mut self, tile: usize, cx: &mut Cx) {
+        if !self.editing {
+            self.host.tile(tile, cx);
+        } else if let Some(first) = self.picked.take() {
+            if let Some(slot) = qs_order::slot_of(&self.order, &self.present, tile) {
+                self.reorder(first, slot);
+            }
+        } else {
+            self.picked = Some(tile);
         }
     }
 
     /// Puts `tile` into slot `to`, saves the order if it is a new one and lets every tile glide to where it now belongs.
     pub(super) fn reorder(&mut self, tile: usize, to: usize) {
+        self.picked = None;
         let new = qs_order::moved(&self.order, &self.present, tile, to);
         if new != self.order {
             self.order = new;

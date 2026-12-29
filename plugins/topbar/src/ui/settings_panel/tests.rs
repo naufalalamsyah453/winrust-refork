@@ -213,12 +213,13 @@ fn new_transfer_and_motion_settings_are_selectable_and_searchable() {
     let mut g = gfx();
     let mut p = panel(Page::Windows, 0);
     p.size(&mut g);
-    for (base,n) in [(WINDOW_MOTION,3),(START_MOTION,2),(TRANSFER_ENGINE,2)] {
+    for (base,n) in [(WINDOW_MOTION,3),(START_MOTION,2),(PANEL_MOTION,2),(TRANSFER_ENGINE,2)] {
         assert_eq!(p.items.iter().filter(|it| (base..base+n).contains(&it.id)).count(), n as usize);
     }
     assert!(ids(&p.found("Minimize / restore animation")).contains(&WINDOW_MOTION));
     assert!(ids(&p.found("Copy engine")).contains(&TRANSFER_ENGINE));
     assert!(ids(&p.found("Start menu animation")).contains(&START_MOTION));
+    assert!(ids(&p.found("Control center layout")).contains(&CONTROL_LAYOUT));
 }
 
 #[test]

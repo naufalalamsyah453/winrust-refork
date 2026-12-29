@@ -261,6 +261,7 @@ impl WinxPanel {
 }
 
 impl Content for WinxPanel {
+    fn taskbar_slide(&self) -> bool { true }
     fn id(&self) -> Id {
         Id::Menu
     }

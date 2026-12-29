@@ -328,3 +328,47 @@ fn the_refresh_button_scans_once_and_is_deaf_while_it_searches() {
     p.click(RESCAN, Button::Left, &mut cx);
     assert_eq!(log.borrow().scans, 2);
 }
+#[test]
+fn android_controls_share_hit_targets_and_keep_hidden_tiles_out() {
+    for bright in [false, true] {
+        let (mut p, _) = panel(qs_order::DEFAULT, &[4]);
+        p.android = true;
+        p.bright = bright;
+        p.arrange(true);
+        let g = p.geo();
+        for (slot, i) in qs_order::visible(&p.order, &p.present).into_iter().enumerate() {
+            let r = p.slot_rect(slot);
+            assert_eq!(p.hit(r.cx(), r.cy()), Some(i as i32));
+            assert_eq!(p.nearest_slot(r.cx(), r.cy()), slot);
+            assert!(r.y + r.h < g.sound.y);
+        }
+        let more = android::more(g.tiles[0]);
+        assert_eq!(p.hit(more.cx(), more.cy()), Some(MORE));
+        if bright {
+            assert_eq!(p.hit(g.bright.cx(), g.bright.cy()), Some(BRIGHT));
+            assert!(g.bright.y + g.bright.h < g.tiles[0].y);
+        }
+        assert_eq!(p.hit(g.vol.cx(), g.vol.cy()), Some(VOL));
+        assert_eq!(p.hit(g.buttons[1].cx(), g.buttons[1].cy()), Some(MEDIA + 1));
+    }
+}
+
+#[test]
+fn android_edit_and_power_do_not_trigger_tiles() {
+    let (mut p, log) = panel(qs_order::DEFAULT, &[]);
+    p.android = true;
+    p.arrange(true);
+    let mut cx = Cx::default();
+    p.click(EDIT_TILES, Button::Left, &mut cx);
+    p.click(0, Button::Left, &mut cx);
+    p.click(6, Button::Left, &mut cx);
+    assert_eq!(p.order[6], 0);
+    assert_eq!(log.borrow().saved.len(), 1);
+    p.click(POWER_OPTIONS, Button::Left, &mut cx);
+    assert!(p.power_menu && !p.editing);
+    for (id, r, _) in android::actions(&p.geo()) {
+        assert_eq!(p.hit(r.cx(), r.cy()), Some(id));
+    }
+    assert!(p.key(0x1b, &mut cx));
+    assert!(!p.power_menu && log.borrow().clicks.is_empty());
+}
