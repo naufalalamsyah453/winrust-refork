@@ -313,7 +313,12 @@ fn begin(t:Target){
         let Ok(exe)=std::env::current_exe() else{return};
         if let Ok(child)=proc::spawn_as_user(&exe,&["--assist-file".into(),t.dialog.to_string(),t.pid.to_string(),home.map_or(String::new(),|r|format!("{},{},{},{}",r[0],r[1],r[2],r[3]))]){
             unsafe{AllowSetForegroundWindow(child.pid());}
-            let _=child.wait_for(u32::MAX);
+            // a common dialog puts itself at its remembered place while it starts, which undoes the parking and shows it next to the
+            // WinRust picker: for the first moments it is parked again whenever it is found on screen
+            let started=std::time::Instant::now();
+            while !child.wait_for(40){
+                if started.elapsed()<std::time::Duration::from_millis(2500) && unsafe{on_screen(dialog)}{unsafe{park(dialog)};}
+            }
         }
     }).is_err(){ACTIVE.store(false,Relaxed);}
 }
@@ -467,6 +472,12 @@ unsafe fn bring_back(dialog:HWND,home:Option<[i32;4]>){
         if let Some(r)=home{SetWindowPos(dialog,std::ptr::null_mut(),r[0],r[1],0,0,SWP_NOSIZE|SWP_NOZORDER|SWP_SHOWWINDOW);}
         force_foreground(dialog);
     }
+}
+
+/// Whether the dialog is a window that exists and stands where it can be seen (not at the parking place).
+unsafe fn on_screen(dialog:HWND)->bool{
+    let mut r:RECT=unsafe{std::mem::zeroed()};
+    unsafe{IsWindow(dialog)!=0 && IsWindowVisible(dialog)!=0 && GetWindowRect(dialog,&mut r)!=0 && r.left>-30000}
 }
 
 /// Moves the other application's dialog out of sight (it stays visible to the system, so it keeps working and keeps its place in the
