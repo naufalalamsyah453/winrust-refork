@@ -48,6 +48,7 @@
 
 | Milestone | Scope as of 22 December 2026 |
 | --- | --- |
+| v0.8.86 | Fix: **Check now** updates even while automatic updates are off (asks first, then shows the result). |
 | v0.8.85 | Fix: the application's own Open/Save dialog no longer stays next to the WinRust picker. |
 | v0.8.84 | Android Control Center stacks brightness and volume above the tiles while keeping audio output selection. |
 | v0.8.83 | Matching Android volume and brightness sliders, improved media detection and audio app fallback. |
@@ -92,6 +93,10 @@
 | [v0.8.38](https://github.com/naufalalamsyah453/winrust-refork/releases/tag/v0.8.38) | Administration, interactive DxDiag routing, standard file dialog assistance and multiselect. |
 | [v0.8.37](https://github.com/naufalalamsyah453/winrust-refork/releases/tag/v0.8.37) | Published from [PR #3](https://github.com/naufalalamsyah453/winrust-refork/pull/3). P0 baseline and the P1 features below. |
 | Next | Desktop checks of the COM file picker (events, customization), P3 and wider picker compatibility. Third-party notifications remain deferred. |
+
+### Changes in v0.8.86
+
+- **Check now works with automatic updates off.** Previously **Settings → Updates → Check now** ran the disabled scheduled task or a plain `autoupdate`, which exited silently while the `AutoUpdate` flag was off (`phase=off` in `update-progress.txt`). It now runs `WinRust.exe autoupdate now`: it checks the signed release whether the daily switch is on or off, asks before installing a newer version, shows the result (and any error) in a message box, and reports progress, cancellation or "up to date" to the panel. The scheduled task still does nothing while automatic updates are off.
 
 ### Changes in v0.8.85
 
@@ -524,7 +529,7 @@ Switch on the programs you want, with a live preview of each, in one of five lan
 
 If UAC asks for another administrator's password, your own settings still go to the user who is signed in; if the installer cannot tell who that is, it stops before changing anything.
 
-**Updates.** This fork uses its own Ed25519 signing key and versioned releases. Install the fork's new installer once to migrate from the upstream update channel. The `latest` tag is a download alias; the signed manifest uses numeric versions. A `WinRust-update` scheduled task checks for a new release at boot and once a day. A running program switches to the new version the next time it starts. To turn it off, run `plugin-launcher autoupdate off` (`on` brings it back; the choice is kept in `HKLM\...\Uninstall\WinRust\AutoUpdate` and survives a re-install); to update by hand, run a newer `WinRust.exe` and press **Update**. Log: `%ProgramData%\plugin-launcher\install.log`.
+**Updates.** This fork uses its own Ed25519 signing key and versioned releases. Install the fork's new installer once to migrate from the upstream update channel. The `latest` tag is a download alias; the signed manifest uses numeric versions. A `WinRust-update` scheduled task checks for a new release at boot and once a day. A running program switches to the new version the next time it starts. To turn it off, run `plugin-launcher autoupdate off` (`on` brings it back; the choice is kept in `HKLM\...\Uninstall\WinRust\AutoUpdate` and survives a re-install). **Check now** (or `WinRust.exe autoupdate now`) works even when automatic updates are off: it checks, asks before installing a newer release and shows the result. To update by hand, run a newer `WinRust.exe` and press **Update**. Log: `%ProgramData%\plugin-launcher\install.log`.
 
 **Remove.** **Remove all** in the installer, or **Settings → Apps → Installed apps → WinRust → Uninstall**, brings back Windows Search, the taskbar, Explorer and the services. One component: `plugin-launcher uninstall <name>`. Left without a taskbar or a desktop? Ctrl+Alt+Del → Task Manager → Run new task → `explorer.exe`, then run the installer and press Remove all.
 
@@ -643,7 +648,8 @@ plugin-launcher install <plugin>... --yes     (or `all`; without --yes it only p
 plugin-launcher install <plugin>... --dry-run --json   (the JSON of what install would do, in order; changes nothing; both flags required)
 plugin-launcher uninstall <plugin>
 plugin-launcher rollback --yes                (remove everything)
-plugin-launcher autoupdate                    (one update check now)
+plugin-launcher autoupdate                    (the scheduled check; does nothing while switched off)
+plugin-launcher autoupdate now                (manual check with confirmation and message boxes, also while switched off)
 plugin-launcher autoupdate on|off            (the auto-update switch)
 ```
 

@@ -1914,6 +1914,7 @@ pub(super) fn progress_label(p: &winrust_common::update_progress::Progress) -> S
         "done" => format!("{} {}", t!("Обновлено до", "Updated to"), p.msg),
         "uptodate" => format!("{} ({})", t!("Установлена последняя версия", "Already up to date"), p.msg),
         "off" => t!("Автообновление выключено: включите его ниже", "Automatic updates are off: turn them on below").to_string(),
+        "cancelled" => t!("Обновление отменено", "Update canceled", ja: "更新をキャンセルしました", pt: "Atualização cancelada", zh: "已取消更新").to_string(),
         _ => format!("{}: {}", t!("Не удалось обновить", "The update failed"), p.msg.chars().take(70).collect::<String>()),
     }
 }

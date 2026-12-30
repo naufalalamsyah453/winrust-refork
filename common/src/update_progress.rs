@@ -1,6 +1,6 @@
 //! How far an update has got, told by the updater (which runs as SYSTEM, in the background) to the settings panel (which shows it).
 //! One small text file next to `WinRust.exe` (readable by every user, writable by the updater only), replaced whole at each step:
-//! `phase` is `check`, `download`, `install`, `done`, `uptodate`, `off` or `error`; `pct` is the share of the whole update, 0 to 100.
+//! `phase` is `check`, `download`, `install`, `done`, `uptodate`, `off`, `cancelled` or `error`; `pct` is the share of the whole update, 0 to 100.
 use std::path::{Path, PathBuf};
 
 /// The name of the file in the program's folder.
@@ -27,7 +27,7 @@ impl Progress {
     /// Nothing more will be written for this run.
     #[must_use]
     pub fn finished(&self) -> bool {
-        matches!(self.phase.as_str(), "done" | "uptodate" | "off" | "error")
+        matches!(self.phase.as_str(), "done" | "uptodate" | "off" | "cancelled" | "error")
     }
 
     #[must_use]
@@ -114,7 +114,7 @@ mod tests {
     }
     #[test]
     fn only_the_last_phases_are_final() {
-        for (phase, end) in [("check", false), ("download", false), ("install", false), ("done", true), ("uptodate", true), ("off", true), ("error", true)] {
+        for (phase, end) in [("check", false), ("download", false), ("install", false), ("done", true), ("uptodate", true), ("off", true), ("cancelled", true), ("error", true)] {
             assert_eq!(Progress { phase: phase.into(), ..Default::default() }.finished(), end, "{phase}");
         }
     }
