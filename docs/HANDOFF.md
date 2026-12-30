@@ -318,3 +318,9 @@ Menu taskbar mendukung pemilihan jendela. Klik kanan bingkai pihak ketiga bergan
 ## Menu bingkai Firefox · 28 Desember 2026
 
 Branch `fix/firefox-frame-menu` menyatukan isi, ukuran baris, warna dan animasi menu bingkai dengan winrust-ui. UI Automation mengenali ruang kosong pada toolbar Firefox. Jika deteksi gagal atau lambat, menu bawaan tetap berlaku. Uji manual setelah rilis mencakup kanan bawah layar, monitor di kiri, kolom URL, tab dan tombol Firefox. Shift + klik kanan membuka menu asli aplikasi eksternal.
+
+## Dialog asli tampil di samping picker WinRust · 30 Desember 2026
+
+Laporan user (tangkapan layar "Open APK" dari tinydroid berdampingan dengan WinRust Dialog): dialog asli terlihat di posisi lamanya selagi picker terbuka. Dugaan dari `file_assist.rs::begin`: `park` dipanggil sekali saat dialog baru dibuat; dialog umum memindahkan dirinya ke posisi yang diingat saat inisialisasi, sehingga parkir batal. Kini thread penunggu helper memeriksa tiap 40 ms selama 2,5 detik pertama dan memanggil `park` lagi bila `on_screen(dialog)`. Setelah 2,5 detik tidak ada yang memarkir ulang, supaya `bring_back` oleh helper (konfirmasi timpa, dialog asli diminta) tidak dilawan.
+
+BELUM dicoba di desktop. Penyebab adalah dugaan dari gejala di tangkapan layar (dialog tampak setengah tergambar, artinya baru dibuat). Perhatikan: dialog asli tidak berkedip di layar saat picker muncul; bila masih tampak, kemungkinan lain: aplikasi memunculkannya lagi (`ShowWindow`) setelah 2,5 detik.
