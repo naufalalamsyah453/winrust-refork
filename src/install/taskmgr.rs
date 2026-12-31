@@ -29,11 +29,18 @@ pub(crate) fn tm_install() -> Result<(), String> {
         put(&d.join("debloat.exe"), &tm_dir().join("debloat.exe"))?; // the Speed page's optional groups (updaters, Defender, NTFS, hosts)
         // the search (and the bar's Start panel) lists Start Menu shortcuts only, so without one the task manager is invisible to them
         soft(t!("ярлык в меню Пуск не создан, поиск не увидит диспетчер", "Start menu shortcut was not created, search will not find the task manager", ja: "スタート メニューのショートカットを作成できませんでした。検索でタスク マネージャーが見つかりません", pt: "O atalho do menu Iniciar não foi criado; a pesquisa não encontrará o gerenciador de tarefas", zh: "开始菜单快捷方式未创建，搜索将找不到任务管理器"), shortcut(&start_lnk("Task manager"), &dst, ""));
-        // elevated start without a UAC prompt (the exe re-launches itself through this task), so it can end protected processes
-        let task = format!("{} Register-ScheduledTask -TaskName rtaskmgr -Force -Action (New-ScheduledTaskAction -Execute '{}') -Principal (New-ScheduledTaskPrincipal -UserId $u -LogonType Interactive -RunLevel Highest) -Settings (New-ScheduledTaskSettingsSet -Priority 4 -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances Parallel) | Out-Null", task_user(), dst.display());
-        soft(t!("задача rtaskmgr не создана, запуск от администратора будет через UAC", "rtaskmgr task was not created, launching as administrator will go through UAC", ja: "rtaskmgr タスクを作成できませんでした。管理者として起動すると UAC が表示されます", pt: "a tarefa rtaskmgr não foi criada; abrir como administrador passará pelo UAC", zh: "rtaskmgr 计划任务未创建，以管理员身份启动时会经过 UAC"), run("powershell", &["-NoProfile", "-Command", &task]));
+        remove_legacy_tm_task();
         run("reg", &["add", TM_KEY, "/v", "Debugger", "/t", "REG_SZ", "/d", &format!("\"{}\"", dst.display()), "/f"])
     })
+}
+
+pub(crate) fn remove_legacy_tm_task() {
+    // Do not remove a different task that happens to have the same name.
+    let _ = run("powershell", &["-NoProfile", "-NonInteractive", "-Command", r#"
+        $t = Get-ScheduledTask -TaskPath '\' -TaskName rtaskmgr -ErrorAction SilentlyContinue
+        if ($t -and $t.Actions.Count -eq 1 -and $t.Actions[0].Execute -eq (Join-Path $env:ProgramFiles 'rtaskmgr\rtaskmgr-win32.exe')) {
+            Unregister-ScheduledTask -InputObject $t -Confirm:$false
+        }"#]);
 }
 
 pub(crate) fn tm_uninstall() -> Result<(), String> {
@@ -46,7 +53,7 @@ pub(crate) fn tm_uninstall() -> Result<(), String> {
     }
     let _ = fs::remove_file(tm_dir().join("debloat.exe"));
     let _ = fs::remove_file(start_lnk("Task manager"));
-    let _ = run("schtasks", &["/delete", "/tn", "rtaskmgr", "/f"]);
+    remove_legacy_tm_task();
     // registry first: with the exe gone, taskmgr.exe would not start at all. Only our value: the key may hold
     // other IFEO settings (e.g. mitigation policies) that are not ours to remove. The replacement found at install comes back.
     match reg_str(TM_STATE, "Debugger") {

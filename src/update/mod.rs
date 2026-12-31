@@ -213,6 +213,16 @@ fn update(approved: Option<&str>) -> Result<String, String> {
     };
     sweep();
     standin_repair();
+    // Migrate older interactive tasks on upgrades that do not reinstall plugins.
+    if tm_installed() { remove_legacy_tm_task(); }
+    if bar_dir().join("topbar.exe").is_file() {
+        let _ = run("powershell", &["-NoProfile", "-NonInteractive", "-Command", r#"
+            $t = Get-ScheduledTask -TaskPath '\' -TaskName topbar -ErrorAction SilentlyContinue
+            if ($t -and $t.Principal.RunLevel -eq 'Highest' -and $t.Actions.Count -eq 1 -and $t.Actions[0].Execute -eq (Join-Path $env:ProgramFiles 'topbar\topbar.exe')) {
+                $t.Principal.RunLevel = 'Limited'
+                Set-ScheduledTask -InputObject $t | Out-Null
+            }"#]);
+    }
     let work = home().join("update"); // under Program Files: a normal user cannot swap a file between check and copy
     let _ = fs::remove_dir_all(&work);
     fs::create_dir_all(&work).map_err(|e| format!("{}: {e}", work.display()))?;

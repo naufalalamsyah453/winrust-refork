@@ -23,6 +23,7 @@ pub mod files;
 pub mod ifeo;
 pub mod journal;
 pub mod launch;
+pub mod uac;
 pub mod mem;
 pub mod mft;
 pub mod power;

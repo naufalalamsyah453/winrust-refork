@@ -84,7 +84,7 @@ fn bench_tree() -> i32 {
 
 fn main() {
     winrust_common::crash::install("rs-devices"); // a panic leaves its message in %LOCALAPPDATA%\WinRust\crash.log before the abort
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
     if args.first().is_some_and(|a| a == "--version") {
         println!("rs-devices {}", env!("CARGO_PKG_VERSION")); // the installer's smoke start: prints and ends, no window
         quit(0);
@@ -104,6 +104,7 @@ fn main() {
         };
         quit(code as u32);
     }
+    winrust_common::uac::require_admin(&mut args, false);
     shell::wait_for_predecessor(&args);
     if shell::another_came_forward() {
         quit(0);

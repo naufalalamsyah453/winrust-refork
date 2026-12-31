@@ -54,7 +54,7 @@ fn render_args(mut args: Vec<String>) -> Vec<String> {
 
 fn main() {
     winrust_common::crash::install("rs-events");
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
     if args.first().is_some_and(|a| a == "--version") {
         println!("rs-events {}", env!("CARGO_PKG_VERSION")); // the installer's smoke start: prints and ends, no window
         quit(0);
@@ -71,6 +71,7 @@ fn main() {
             quit(code as u32);
         }
     }
+    winrust_common::uac::require_admin(&mut args, false);
     let start = cmdline::parse(&args);
     // no Direct2D here: Windows' own viewer, past the redirect that sent us its start
     if winrust_ui::gfx::Gfx::new(1.0).is_err() {

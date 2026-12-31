@@ -710,7 +710,10 @@ fn undo(g: Group) -> Result<(), String> {
 fn main() {
     winrust_common::crash::install("debloat"); // a panic leaves its message in %LOCALAPPDATA%\WinRust\crash.log before the abort
     winrust_common::utf8_console();
-    let args: Vec<String> = env::args().skip(1).collect();
+    let mut args: Vec<String> = env::args().skip(1).collect();
+    if !args.iter().any(|a| a == "--status") && args.iter().any(|a| matches!(a.as_str(), "--apply" | "--undo")) {
+        winrust_common::uac::require_admin(&mut args, true);
+    }
     let group = match args.iter().find(|a| !a.starts_with("--")) {
         None => Group::Base,
         Some(g) => match Group::parse(g) {

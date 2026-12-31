@@ -29,7 +29,8 @@ fn wipe(p: &Path) {
 fn main() {
     winrust_common::crash::install("rs-du"); // a panic leaves its message in %LOCALAPPDATA%\WinRust\crash.log before the abort
     winrust_common::utf8_console();
-    let a: Vec<String> = env::args().skip(1).collect();
+    let mut a: Vec<String> = env::args().skip(1).collect();
+    winrust_common::uac::require_admin(&mut a, true);
     let flag = |f: &str| a.iter().any(|x| x == f);
     let val = |f: &str, d: usize| a.iter().position(|x| x == f).and_then(|i| a.get(i + 1)?.parse().ok()).unwrap_or(d);
     let drive = a.first().filter(|x| x.len() == 2 && x.ends_with(':')).and_then(|x| x.chars().next()).unwrap_or('C').to_ascii_uppercase();

@@ -183,12 +183,19 @@ mod dependency_tests {
 /// The shell's logon tasks must run at normal Task Scheduler priority (4): by default a task runs at 7, below every ordinary process (after upstream #486).
 #[cfg(test)]
 mod task_priority_tests {
-    const SHELL_TASKS: [(&str, &str); 4] = [
+    const SHELL_TASKS: [(&str, &str); 3] = [
         ("topbar", include_str!("topbar.rs")),
         ("logon tasks", include_str!("session.rs")),
         ("rs-overlay", include_str!("explorer.rs")),
-        ("rtaskmgr", include_str!("taskmgr.rs")),
     ];
+    #[test]
+    fn interactive_tasks_do_not_grant_admin() {
+        assert!(!include_str!("taskmgr.rs").contains("Register-ScheduledTask"));
+        for (name, source) in SHELL_TASKS {
+            assert!(!source.contains("-RunLevel Highest"), "{name}");
+        }
+    }
+
     #[test]
     fn shell_tasks_use_normal_scheduler_priority() {
         for (task, source) in SHELL_TASKS {

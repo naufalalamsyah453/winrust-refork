@@ -41,11 +41,10 @@ fn main() {
     let args = if args.is_empty() { backend::take_note().unwrap_or_default() } else { args };
     let letter = args.iter().find(|a| a.len() == 2 && a.ends_with(':')).and_then(|a| a.chars().next()).filter(char::is_ascii_alphabetic).map(|c| c.to_ascii_uppercase());
     let be: Arc<dyn Backend> = Arc::new(Real);
-    // the file table needs administrator rights: ask once through UAC and let the elevated copy do the work; if the user says no,
-    // the window opens and says what it needs. The copy that UAC started (`--elevated`) never asks again: on a PC that elevates
-    // without a prompt, one that could not be raised started the next one forever (the cursor spun, nothing opened); it opens
-    // the same window, whose card offers the other ways (#146).
-    if !be.is_admin() && !args.iter().any(|a| a == "--elevated") && be.restart_elevated(letter.unwrap_or('C')) {
+    if !be.is_admin() {
+        if args.iter().any(|a| a == "--elevated") || !be.restart_elevated(letter.unwrap_or('C')) {
+            quit(1);
+        }
         quit(0);
     }
     // a copy moved over from the old name (`wiztree`) opens where the user left the window, even when the installer ran as another
