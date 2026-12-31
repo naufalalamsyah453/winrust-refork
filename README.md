@@ -44,6 +44,10 @@
 
 ## Development status
 
+[App coverage and remaining gaps](docs/app-coverage.md) tracks the 21 plugin directories and Settings utilities.
+
+**System Configuration (development branch).** Open `msconfig` through WinRust to review boot entries, timeout, Safe Boot, logging, CPU and memory limits. Startup and Profiles support reviewed changes to eligible applications and third-party services. Use Normal to restore items saved by Profiles. These settings persist across restarts. Keep a working recovery method before changing boot options. The utility never restarts Windows automatically.
+
 **Continuing development?** Read the [handoff and copy-ready prompt in Indonesian](docs/HANDOFF.md) before editing. Check [PR #4](https://github.com/naufalalamsyah453/winrust-refork/pull/4) and start from main after it lands.
 
 | Milestone | Scope as of 22 December 2026 |
