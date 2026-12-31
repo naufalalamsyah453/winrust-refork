@@ -110,7 +110,7 @@ impl App for Fonts {
         };
         let fam = family_name(&name);
         let weight = if self.bold { 700 } else { 400 };
-        c.text_fit(&name, Rect::new(x, 52.0, pw - 330.0, 34.0), Font::new(21.0, 600), look::T1, Align::Start);
+        c.text_fit(&name, Rect::new(x, 52.0, pw - 330.0, 34.0), Font::new(17.0, 600), look::T1, Align::Start);
         button(c, f, SMALLER, Rect::new(w - 330.0, 52.0, 36.0, 32.0), "−", Kind::Quiet);
         c.text_fit(&format!("{} px", self.size as u32), Rect::new(w - 290.0, 52.0, 64.0, 32.0), look::BODY, look::T2, Align::Center);
         button(c, f, LARGER, Rect::new(w - 222.0, 52.0, 36.0, 32.0), "+", Kind::Quiet);
@@ -122,7 +122,7 @@ impl App for Fonts {
         c.text_fit(SAMPLE, Rect::new(card.x + 18.0, y, card.w - 36.0, self.size * 1.6), Font::new(self.size, weight).family(fam), look::T1, Align::Start);
         y += self.size * 1.6 + 12.0;
         for s in [12.0, 16.0, 20.0, 32.0, 48.0] {
-            if y + s * 1.5 > card.y + card.h { break }
+            if y + s * 1.5 > card.y + card.h - 46.0 { break }
             c.text_fit("Sphinx of black quartz, judge my vow", Rect::new(card.x + 18.0, y, card.w - 36.0, s * 1.5), Font::new(s, weight).family(fam), look::T2, Align::Start);
             y += s * 1.5 + 4.0;
         }
@@ -164,7 +164,7 @@ impl App for Fonts {
 }
 
 pub fn run() {
-    let code = run_window(Box::new(Fonts::new(installed())), Options { class: "WinRustFonts", size: (1030.0, 700.0), icon: 1, place_file: None });
+    let code = run_window(Box::new(Fonts::new(installed())), Options { class: "WinRustFonts", size: (936.0, 626.0), icon: 1, place_file: None });
     quit(code as u32)
 }
 

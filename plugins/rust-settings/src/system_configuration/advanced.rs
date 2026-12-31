@@ -52,7 +52,7 @@ pub(super) const SWITCHES:[(&str,&str);5]=[
 
 #[derive(Clone,Debug)]
 pub(super) enum Change {
-    Default, Option(&'static str,Option<String>),
+    Default, Timeout(u32), Option(&'static str,Option<String>),
 }
 fn allowed(key:&str,value:Option<&str>)->bool{
     match key{
@@ -88,6 +88,7 @@ pub(super) fn apply_loader(before:&Catalog,index:usize,change:&Change)->Result<S
     }
     let id=&entry.id;
     match change{
+        Change::Timeout(target)=>{apply_boot_menu(&before.menu,*target)?;}
         Change::Default=>{
             if !before.menu.other_lines.iter().any(|s|s.split_whitespace().last().is_some_and(|v|v.eq_ignore_ascii_case(id)) && (s.starts_with("displayorder")||s.starts_with('{'))){
                 return Err("Only entries already on the boot menu can be set as default.".into())

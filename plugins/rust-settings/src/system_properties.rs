@@ -231,8 +231,8 @@ impl SystemProps{
         button(c,f,BACK,Rect::new(20.0,60.0,88.0,32.0),"Back",Kind::Quiet);
         c.text_fit("Environment variables",Rect::new(120.0,52.0,w-140.0,28.0),Font::new(20.0,600),look::T1,Align::Start);
         c.text_fit(if self.system{"Applies to all users; administrator access required."}else{"Applies to the account running this window."},Rect::new(120.0,80.0,w-140.0,20.0),Font::new(12.0,400),look::T2,Align::Start);
-        tool_ui::tab(c,f,USER,Rect::new(20.0,102.0,150.0,32.0),"Current user",!self.system);
-        tool_ui::tab(c,f,SYSTEM,Rect::new(178.0,102.0,150.0,32.0),"All users",self.system);
+        tool_ui::tab(c,f,USER,Rect::new(20.0,102.0,120.0,28.0),"Current user",!self.system);
+        tool_ui::tab(c,f,SYSTEM,Rect::new(146.0,102.0,120.0,28.0),"All users",self.system);
         if self.system&&!winrust_common::proc::elevated(){button(c,f,ADMIN,Rect::new(w-166.0,102.0,146.0,32.0),"Run as admin",Kind::Quiet);}
         tool_ui::card(c, Rect::new(16.0,148.0,w-32.0,196.0), 12.0);
         for(i,v)in self.vars.iter().skip(self.page*PAGE).take(PAGE).enumerate(){
@@ -265,32 +265,32 @@ impl App for SystemProps{
     fn draw(&mut self,c:&mut Canvas<'_>,f:&mut Frame<'_>){
         let(w,h)=f.size;tool_ui::window(c, f, tool_ui::Tool::Properties, &self.title(), 46.0, false);
         if self.env{self.paint_env(c,f,w,h);return}
-        c.text_fit(TABS[self.tab],Rect::new(20.0,48.0,w-40.0,28.0),Font::new(22.0,600),look::T1,Align::Start);
+        c.text_fit(TABS[self.tab],Rect::new(20.0,48.0,w-40.0,28.0),Font::new(16.0,600),look::T1,Align::Start);
         c.text_fit(TAB_HELP[self.tab],Rect::new(20.0,76.0,w-40.0,21.0),look::BODY,look::T2,Align::Start);
         let tw=(w-40.0)/5.0;
-        for(i,n)in NAV.iter().enumerate(){tool_ui::tab(c,f,TAB+i as Id,Rect::new(20.0+i as f32*tw,98.0,tw-4.0,34.0),n,self.tab==i);}
-        tool_ui::card(c, Rect::new(16.0,144.0,w-32.0,292.0), 12.0);
+        for(i,n)in NAV.iter().enumerate(){tool_ui::tab(c,f,TAB+i as Id,Rect::new(20.0+i as f32*tw,98.0,tw-4.0,28.0),n,self.tab==i);}
+        tool_ui::card(c, Rect::new(16.0,134.0,w-32.0,266.0), 12.0);
         for(i,(k,v))in self.rows.iter().enumerate(){
-            let y=152.0+i as f32*39.0;let kw=(w*0.35).min(218.0);
+            let y=140.0+i as f32*36.0;let kw=(w*0.35).min(218.0);
             if i > 0 { tool_ui::divider(c,28.0,y-1.0,w-56.0); }
             c.text_fit(k,Rect::new(28.0,y,kw-8.0,36.0),look::BODY,look::T2,Align::Start);
             c.text_fit(v,Rect::new(28.0+kw,y,w-56.0-kw,36.0),look::BODY,look::T1,Align::Start);
         }
         match self.tab{
             0=>{
-                field::field(c,f,NAME,Rect::new(20.0,448.0,w-202.0,34.0),&mut self.rename,"Computer name");
-                button(c,f,ACTION,Rect::new(w-174.0,448.0,154.0,34.0),"Rename computer",Kind::Accent);
-                if !winrust_common::proc::elevated(){c.text_fit("Administrator access is required to rename this PC.",Rect::new(20.0,485.0,w-40.0,24.0),Font::new(12.0,400),look::T2,Align::Start);}
+                field::field(c,f,NAME,Rect::new(20.0,412.0,w-202.0,29.0),&mut self.rename,"Computer name");
+                button(c,f,ACTION,Rect::new(w-174.0,412.0,154.0,29.0),"Rename computer",Kind::Accent);
+                if !winrust_common::proc::elevated(){c.text_fit("Administrator access is required to rename this PC.",Rect::new(20.0,446.0,w-40.0,24.0),Font::new(12.0,400),look::T2,Align::Start);}
             }
-            1=>{button(c,f,ACTION,Rect::new(20.0,448.0,158.0,34.0),"Device Manager",Kind::Accent);}
-            2=>{button(c,f,ENV,Rect::new(20.0,448.0,206.0,34.0),"Environment variables",Kind::Accent);}
-            3=>{if !self.restoring{button(c,f,ACTION,Rect::new(20.0,448.0,186.0,34.0),"Create restore point",Kind::Accent);if !winrust_common::proc::elevated(){c.text_fit("Administrator access is required.",Rect::new(218.0,448.0,w-238.0,34.0),Font::new(12.0,400),look::T2,Align::Start);}}else{c.text_fit("Requesting restore point…",Rect::new(20.0,448.0,w-40.0,34.0),look::BODY,look::T2,Align::Start);}}
-            _=>{c.text_fit("Remote settings shown here are read-only.",Rect::new(20.0,448.0,w-40.0,34.0),look::BODY,look::T2,Align::Start);}
+            1=>{button(c,f,ACTION,Rect::new(20.0,412.0,140.0,29.0),"Device Manager",Kind::Accent);}
+            2=>{button(c,f,ENV,Rect::new(20.0,412.0,174.0,29.0),"Environment variables",Kind::Accent);}
+            3=>{if !self.restoring{button(c,f,ACTION,Rect::new(20.0,412.0,166.0,29.0),"Create restore point",Kind::Accent);if !winrust_common::proc::elevated(){c.text_fit("Administrator access is required.",Rect::new(218.0,412.0,w-238.0,29.0),Font::new(12.0,400),look::T2,Align::Start);}}else{c.text_fit("Requesting restore point…",Rect::new(20.0,412.0,w-40.0,29.0),look::BODY,look::T2,Align::Start);}}
+            _=>{c.text_fit("Remote settings shown here are read-only.",Rect::new(20.0,412.0,w-40.0,29.0),look::BODY,look::T2,Align::Start);}
         }
-        button(c,f,COPY,Rect::new(20.0,h-48.0,110.0,32.0),"Copy details",Kind::Quiet);
-        button(c,f,REFRESH,Rect::new(138.0,h-48.0,92.0,32.0),"Refresh",Kind::Quiet);
-        if !winrust_common::proc::elevated(){button(c,f,ADMIN,Rect::new(238.0,h-48.0,138.0,32.0),"Run as admin",Kind::Quiet);}
-        button(c,f,CLOSE,Rect::new(w-112.0,h-48.0,92.0,32.0),"Close",Kind::Quiet);
+        button(c,f,COPY,Rect::new(20.0,h-48.0,110.0,28.0),"Copy details",Kind::Quiet);
+        button(c,f,REFRESH,Rect::new(138.0,h-48.0,92.0,28.0),"Refresh",Kind::Quiet);
+        if !winrust_common::proc::elevated(){button(c,f,ADMIN,Rect::new(238.0,h-48.0,138.0,28.0),"Run as admin",Kind::Quiet);}
+        button(c,f,CLOSE,Rect::new(w-112.0,h-48.0,92.0,28.0),"Close",Kind::Quiet);
     }
     fn click(&mut self,id:Id,b:Button,_:f32,_:f32,cx:&mut Cx){
         if b!=Button::Left||self.env_review.is_some(){return}
@@ -362,7 +362,7 @@ impl App for SystemProps{
     fn text(&mut self,s:&str,cx:&mut Cx){if self.env_review.is_some(){return}let t=match cx.focus{Some(NAME) if self.env=>Some(&mut self.name),Some(NAME) if self.tab==0=>Some(&mut self.rename),Some(VALUE) if self.env=>Some(&mut self.value),_=>None};if let Some(t)=t{field::text(t,s,now_ms());cx.invalidate();}}
     fn message(&mut self,msg:u32,wp:usize,_:isize,cx:&mut Cx){if msg==RESTORE_DONE{self.restoring=false;let r=unsafe{*Box::from_raw(wp as *mut Result<String,String>)};cx.toast(match r{Ok(s)|Err(s)=>s},None);cx.invalidate();}}
 }
-pub fn run(key:&str){let code=run_window(Box::new(SystemProps::new(key)),Options{class:"WinRustSystemProperties",size:(720.0,590.0),icon:1,place_file:None});quit(code as u32);}
+pub fn run(key:&str){let code=run_window(Box::new(SystemProps::new(key)),Options{class:"WinRustSystemProperties",size:(680.0,570.0),icon:1,place_file:None});quit(code as u32);}
 #[cfg(test)]mod tests{use super::*;#[test]fn env_names_validated(){assert!(valid_var("JAVA_HOME"));assert!(!valid_var(""));assert!(!valid_var("A=B"));assert!(!valid_var("a\\b"));}}
 
 #[cfg(test)]

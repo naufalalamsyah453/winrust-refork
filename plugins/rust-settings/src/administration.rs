@@ -183,7 +183,9 @@ impl Admin {
             return;
         }
         if let Some(msc) = key.strip_prefix("msc:") {
-            if winrust_common::proc::spawn_as_user(&ops::system().join("mmc.exe"), &[msc_path(msc)]).is_err() {
+            let (exe, args) = winrust_common::launch::settings_tool_command(msc, "")
+                .unwrap_or_else(|| (ops::system().join("mmc.exe"), vec![msc_path(msc)]));
+            if winrust_common::proc::spawn_as_user(&exe, &args).is_err() {
                 cx.toast("Windows could not open this tool.", None);
             }
             return;
@@ -419,7 +421,7 @@ impl App for Admin {
         if let Some(editor) = &self.editor { editor.draw(c, f); return }
         let tw = (w - 40.0) / Tab::ALL.len() as f32;
         for (i, t) in Tab::ALL.iter().enumerate() {
-            tool_ui::tab(c, f, TAB_FIRST + i as Id, Rect::new(20.0 + i as f32 * tw, 52.0, tw - 4.0, 34.0), t.title(),
+            tool_ui::tab(c, f, TAB_FIRST + i as Id, Rect::new(20.0 + i as f32 * tw, 50.0, tw - 4.0, 29.0), t.title(),
                 *t == self.tab);
         }
         let foot = h - 52.0;
@@ -436,7 +438,7 @@ impl App for Admin {
 
         if let Some(d) = &self.detail {
             button(c, f, BACK, Rect::new(20.0, 96.0, 76.0, 32.0), "Back", Kind::Quiet);
-            c.text_fit(&d.name, Rect::new(108.0, 95.0, w - 130.0, 36.0), Font::new(21.0, 600), look::T1, Align::Start);
+            c.text_fit(&d.name, Rect::new(108.0, 95.0, w - 130.0, 36.0), Font::new(17.0, 600), look::T1, Align::Start);
             let rows: Vec<&Entry> = d.rows.iter().collect();
             self.table(c, f, table, ["Property", "Value", ""], [0.20, 0.80, 0.0], &rows, d.page, false);
             if asking {
@@ -478,7 +480,7 @@ impl App for Admin {
                 if self.tab.needs_admin() && !self.elevated {
                     button(c, f, ELEVATE, Rect::new(x + 8.0, foot, 180.0, 32.0), "Run as administrator", Kind::Quiet);
                 }
-                button(c, f, CONSOLE, Rect::new(w - 208.0, foot, 188.0, 32.0), "Open in Windows", Kind::Quiet);
+                button(c, f, CONSOLE, Rect::new(w - 168.0, foot, 148.0, 28.0), "Open in Windows", Kind::Quiet);
             }
             if d.rows.len() > PAGE {
                 if d.page > 0 { button(c, f, PREV, Rect::new(w - 190.0, h - 95.0, 80.0, 30.0), "Previous", Kind::Quiet); }
@@ -488,7 +490,7 @@ impl App for Admin {
         }
 
         let rows = self.rows();
-        c.text_fit(&format!("{}   ·   {}", self.tab.title(), rows.len()), Rect::new(22.0, 95.0, w * 0.4, 36.0), Font::new(21.0, 600), look::T1, Align::Start);
+        c.text_fit(&format!("{}   ·   {}", self.tab.title(), rows.len()), Rect::new(22.0, 95.0, w * 0.4, 36.0), Font::new(17.0, 600), look::T1, Align::Start);
         let filter = if self.query.is_empty() { "Type to filter".into() } else { format!("Filter: {}", self.query) };
         c.text_fit(&filter, Rect::new(w * 0.42, 95.0, w * 0.58 - 116.0, 36.0), look::BODY, look::T2, Align::Start);
         if !self.query.is_empty() { button(c, f, CLEAR, Rect::new(w - 100.0, 96.0, 78.0, 32.0), "Clear", Kind::Quiet); }
@@ -499,27 +501,27 @@ impl App for Admin {
         }
         let widths=if self.tab==Tab::Resources {[0.35,0.37,0.28]} else {[0.47,0.25,0.28]};
         self.table(c, f, table, self.tab.columns(), widths, &rows, self.page, true);
-        button(c, f, REFRESH, Rect::new(20.0, foot, 100.0, 32.0), "Refresh", Kind::Quiet);
-        if !rows.is_empty() { button(c, f, COPY, Rect::new(128.0, foot, 126.0, 32.0), "Copy filtered", Kind::Quiet); }
-        if self.page > 0 { button(c, f, PREV, Rect::new(270.0, foot, 92.0, 32.0), "Previous", Kind::Quiet); }
+        button(c, f, REFRESH, Rect::new(20.0, foot, 78.0, 28.0), "Refresh", Kind::Quiet);
+        if !rows.is_empty() { button(c, f, COPY, Rect::new(104.0, foot, 106.0, 28.0), "Copy filtered", Kind::Quiet); }
+        if self.page > 0 { button(c, f, PREV, Rect::new(222.0, foot, 78.0, 28.0), "Previous", Kind::Quiet); }
         if self.tab == Tab::Performance {
-            button(c, f, EXPORT, Rect::new(345.0, foot, 128.0, 32.0), "Save CSV", Kind::Quiet);
+            button(c, f, EXPORT, Rect::new(306.0, foot, 88.0, 28.0), "Save CSV", Kind::Quiet);
         } else {
-            c.text_fit(&format!("{} / {}", self.page + 1, rows.len().div_ceil(PAGE).max(1)), Rect::new(370.0, foot, 90.0, 32.0), look::BODY, look::T2, Align::Center);
+            c.text_fit(&format!("{} / {}", self.page + 1, rows.len().div_ceil(PAGE).max(1)), Rect::new(306.0, foot, 88.0, 28.0), look::BODY, look::T2, Align::Center);
         }
-        if (self.page + 1) * PAGE < rows.len() { button(c, f, NEXT, Rect::new(465.0, foot, 76.0, 32.0), "Next", Kind::Quiet); }
+        if (self.page + 1) * PAGE < rows.len() { button(c, f, NEXT, Rect::new(400.0, foot, 62.0, 28.0), "Next", Kind::Quiet); }
         if matches!(self.tab,Tab::Tasks|Tab::Credentials) && self.rx.is_none() {
-            button(c,f,RECORD,Rect::new(550.,foot,170.,32.),if self.tab==Tab::Tasks {"New daily task"} else {"New credential"},Kind::Quiet);
+            button(c,f,RECORD,Rect::new(474.,foot,130.,28.),if self.tab==Tab::Tasks {"New daily task"} else {"New credential"},Kind::Quiet);
         }
         if self.tab == Tab::Firewall && self.rx.is_none() {
-            button(c, f, if self.elevated { RULE } else { ELEVATE }, Rect::new(550., foot, 166., 32.),
+            button(c, f, if self.elevated { RULE } else { ELEVATE }, Rect::new(474., foot, 166., 28.),
                 if self.elevated { "New port rule" } else { "Run as administrator" }, Kind::Quiet);
         }
         if self.tab==Tab::Resources && !self.elevated {
-            button(c,f,ELEVATE,Rect::new(646.,foot,145.,32.),"Administrator",Kind::Quiet);
+            button(c,f,ELEVATE,Rect::new(560.,foot,126.,28.),"Administrator",Kind::Quiet);
         }
-        if self.tab.live() { button(c, f, PAUSE, Rect::new(549.0, foot, 92.0, 32.0), if self.paused { "Resume" } else { "Pause" }, Kind::Quiet); }
-        button(c, f, CONSOLE, Rect::new(w - 208.0, foot, 188.0, 32.0), "Open in Windows", Kind::Accent);
+        if self.tab.live() { button(c, f, PAUSE, Rect::new(474.0, foot, 80.0, 28.0), if self.paused { "Resume" } else { "Pause" }, Kind::Quiet); }
+        button(c, f, CONSOLE, Rect::new(w - 168.0, foot, 148.0, 28.0), "Open in Windows", Kind::Quiet);
     }
     fn click(&mut self, id: Id, b: Button, _: f32, _: f32, cx: &mut Cx) {
         if let Some(p) = &mut self.picker {
@@ -683,7 +685,7 @@ impl Admin {
 
 pub fn run(tab: usize) {
     let tab = Tab::ALL.get(tab).copied().unwrap_or(Tab::Services);
-    let code = run_window(Box::new(Admin::new(tab)), Options { class: "WinRustAdministration", size: (1030.0, 700.0), icon: 1, place_file: None });
+    let code = run_window(Box::new(Admin::new(tab)), Options { class: "WinRustAdministration", size: (960.0, 660.0), icon: 1, place_file: None });
     quit(code as u32)
 }
 

@@ -25,7 +25,8 @@ use windows_sys::Win32::{
     UI::WindowsAndMessaging::{GetSystemMetrics, SM_CLEANBOOT, SW_SHOWNORMAL},
 };
 
-const OVERVIEW: Id = 10;
+const TABS:[(Id,&str);5]=[(PROFILES,"General"),(LOADERS,"Boot"),(SERVICES,"Services"),(STARTUP,"Startup"),(TOOLS,"Tools")];
+const INITIAL:u32=0x8064;
 const SERVICES: Id = 11;
 const REFRESH: Id = 12;
 const BOOT_MINUS:Id=256;
@@ -43,16 +44,8 @@ const DETAIL_ADMIN: Id = 202;
 const REVIEW_CANCEL: Id = 203;
 const REVIEW_APPLY: Id = 204;
 const DETAIL_HINT_FIRST: Id = 220;
-const BOOT_MENU: Id = 240;
-const BOOT_BACK: Id = 241;
-const BOOT_ADMIN: Id = 242;
-const BOOT_REFRESH: Id = 243;
-const BOOT_REVIEW: Id = 244;
-const BOOT_CANCEL: Id = 245;
-const BOOT_APPLY: Id = 246;
-const BOOT_CHOICE: Id = 250;
 const BOOT_CHOICES: [u32;5] = [5,10,15,30,60];
-const PAGE: usize = 5;
+const PAGE: usize = 8;
 const MAX_SERVICES: usize = 4096;
 const MAX_PASSES: usize = 32;
 const BUFFER_BYTES: usize = 256 * 1024;
@@ -147,8 +140,8 @@ impl StatusFilter {
 /// at the supported minimum width, with the same right margin as the list.
 fn service_controls(w: f32) -> (Rect, [Rect; 4]) {
     let filter_start = w - 354.0;
-    (Rect::new(24.0, 156.0, filter_start - 36.0, 34.0),
-        std::array::from_fn(|i| Rect::new(filter_start + i as f32 * 84.0, 156.0, 78.0, 34.0)))
+    (Rect::new(24.0, 89.0, filter_start - 36.0, 30.0),
+        std::array::from_fn(|i| Rect::new(filter_start + i as f32 * 84.0, 89.0, 78.0, 30.0)))
 }
 
 #[derive(Default)]
@@ -561,14 +554,6 @@ struct Config {
     apply_pending:Option<Receiver<Result<ServiceDetail,String>>>,
     notice:String,
     boot: &'static str,
-    boot_open:bool,
-    boot_data:Option<BootMenu>,
-    boot_target:Option<u32>,
-    boot_review:bool,
-    boot_fitted:bool,
-    boot_writing:bool,
-    boot_pending:Option<Receiver<Result<BootMenu,String>>>,
-    boot_notice:String,
     snapshot: Option<Snapshot>,
     pending: Option<Receiver<Result<Snapshot, String>>>,
     error: String,
@@ -581,7 +566,7 @@ impl Config {
     fn new() -> Self { let mut config=Self::with_boot(current_boot());config.admin=winrust_common::proc::elevated();config }
 
     fn with_boot(boot: &'static str) -> Self {
-        Self { pages:pages::Pages::default(), services: false, admin:false,detail:None,detail_pending:None,review:None,review_fitted:false,apply_pending:None,notice:String::new(),boot,boot_open:false,boot_data:None,boot_target:None,boot_review:false,boot_fitted:false,boot_writing:false,boot_pending:None,boot_notice:String::new(), snapshot: None, pending: None,
+        Self { pages:pages::Pages::default(), services: false, admin:false,detail:None,detail_pending:None,review:None,review_fitted:false,apply_pending:None,notice:String::new(),boot, snapshot: None, pending: None,
             error: String::new(), search: TextField::default(), filter: StatusFilter::All, page: 0 }
     }
 
@@ -706,94 +691,7 @@ impl Config {
         button(c,f,REVIEW_CANCEL,Rect::new(24.0,h-48.0,112.0,32.0),"Cancel",Kind::Quiet);
         if self.review_fitted{button(c,f,REVIEW_APPLY,Rect::new(w-194.0,h-48.0,170.0,32.0),"Apply startup change",Kind::Accent);}
     }
-    fn boot_query(&mut self,cx:&mut Cx){
-        if !self.admin||self.boot_pending.is_some(){return}
-        self.boot_data=None;self.boot_target=None;self.boot_review=false;self.boot_fitted=false;self.boot_notice.clear();
-        let (tx,rx)=mpsc::channel();
-        match std::thread::Builder::new().name("winrust-bcd-read".into()).spawn(move||{let _=tx.send(query_boot_menu());}){
-            Ok(_)=>{self.boot_pending=Some(rx);cx.wake_in(75);}
-            Err(e)=>self.boot_notice=format!("Could not read boot manager: {e}"),
-        }
-    }
-    fn boot_apply(&mut self,cx:&mut Cx){
-        if !self.admin||!self.boot_open||!self.boot_review||!self.boot_fitted||self.boot_pending.is_some(){return}
-        let (Some(data),Some(target))=(self.boot_data.clone(),self.boot_target)else{return};
-        if !(3..=999).contains(&target)||target==data.timeout{return}
-        self.boot_review=false;self.boot_fitted=false;self.boot_data=None;self.boot_target=None;
-        let (tx,rx)=mpsc::channel();
-        match std::thread::Builder::new().name("winrust-bcd-timeout".into()).spawn(move||{let _=tx.send(apply_boot_menu(&data,target));}){
-            Ok(_)=>{self.boot_writing=true;self.boot_pending=Some(rx);cx.wake_in(75);}
-            Err(e)=>self.boot_notice=format!("Could not request timeout change: {e}"),
-        }
-    }
-    fn boot_page(&mut self,c:&mut Canvas<'_>,f:&mut Frame<'_>,w:f32,h:f32){
-        self.boot_fitted=false;
-        c.text_fit(if self.boot_review{"Review boot menu timeout"}else{"Boot menu timeout"},Rect::new(24.0,55.0,w-48.0,34.0),Font::new(21.0,600),look::T1,Align::Start);
-        if self.boot_pending.is_some(){
-            c.text_fit(if self.boot_writing{"Saving and verifying the timeout…"}else{"Reading Windows boot manager…"},Rect::new(24.0,115.0,w-48.0,32.0),look::BODY,look::T1,Align::Start);
-            return
-        }
-        if !self.admin{
-            c.text_fit("Administrator consent is required to inspect boot configuration.",Rect::new(24.0,115.0,w-48.0,32.0),look::BODY,look::T2,Align::Start);
-            button(c,f,BOOT_ADMIN,Rect::new(24.0,160.0,150.0,32.0),"Run as admin",Kind::Quiet);
-        }else if let Some(data)=&self.boot_data{
-            let timeout=format!("{} seconds",data.timeout);
-            let manager=BOOT_MANAGER;let default=data.default_id.as_str();
-            tool_ui::card(c, Rect::new(20.0,105.0,w-40.0,145.0), 12.0);
-            for (i,(label,value)) in [("Boot manager",manager),("Default entry",default),("Current timeout",timeout.as_str())].into_iter().enumerate(){
-                let y=115.0+i as f32*42.0;
-                c.text_fit(label,Rect::new(36.0,y,144.0,38.0),look::BODY,look::T2,Align::Start);
-                c.text_fit(value,Rect::new(188.0,y,w-224.0,38.0),look::BODY,look::T1,Align::Start);
-            }
-            if self.boot_review{
-                let new_value=format!("{} seconds",self.boot_target.unwrap_or(0));
-                c.text_fit(&format!("Change timeout to {new_value}"),Rect::new(24.0,270.0,w-48.0,32.0),Font::new(18.0,600),look::T1,Align::Start);
-                let warning="Changes boot menu wait time only. No restart or boot entry change.";
-                c.text_fit(warning,Rect::new(24.0,310.0,w-48.0,28.0),look::BODY,look::T2,Align::Start);
-                c.text_fit("Cancel if you do not intend to change the Windows boot setting.",Rect::new(24.0,342.0,w-48.0,28.0),look::BODY,look::T2,Align::Start);
-                self.boot_fitted=w>=700.0&&h>=562.0&&[manager,default,&timeout].iter().all(|s|c.measure(s,look::BODY)<=w-224.0)&&c.measure(warning,look::BODY)<=w-48.0;
-                button(c,f,BOOT_CANCEL,Rect::new(24.0,h-48.0,112.0,32.0),"Cancel",Kind::Quiet);
-                if self.boot_fitted{button(c,f,BOOT_APPLY,Rect::new(w-184.0,h-48.0,160.0,32.0),"Apply timeout",Kind::Accent);}
-                return
-            }
-            c.text_fit("Choose the next boot menu wait time",Rect::new(24.0,270.0,w-48.0,30.0),look::BODY,look::T1,Align::Start);
-            for (i,value) in BOOT_CHOICES.into_iter().enumerate(){
-                button(c,f,BOOT_CHOICE+i as Id,Rect::new(24.0+i as f32*112.0,308.0,104.0,34.0),&format!("{value} s"),if self.boot_target==Some(value){Kind::Accent}else{Kind::Quiet});
-            }
-            button(c,f,BOOT_MINUS,Rect::new(24.,350.,48.,30.),"−",Kind::Quiet);
-            button(c,f,BOOT_PLUS,Rect::new(212.,350.,48.,30.),"+",Kind::Quiet);
-            c.text_fit(&format!("{} seconds",self.boot_target.unwrap_or(data.timeout)),Rect::new(76.,350.,132.,30.),look::BODY,look::T1,Align::Center);
-            if self.boot_target.is_some_and(|target|target!=data.timeout){
-                button(c,f,BOOT_REVIEW,Rect::new(w-192.0,h-48.0,168.0,32.0),"Review timeout",Kind::Accent);
-            }
-        }
-        if !self.boot_notice.is_empty(){let area=Rect::new(24.0,382.0,w-48.0,32.0);f.item(DETAIL_HINT_FIRST,area);f.tip(self.boot_notice.clone());c.text_fit(&self.boot_notice,area,look::BODY,look::T2,Align::Start);}
-        c.text_fit("Choose a loader, Safe Boot, startup logging or resource limits.",Rect::new(24.0,418.0,w-48.0,28.0),look::BODY,look::T2,Align::Start);
-        button(c,f,LOADERS,Rect::new(24.0,450.0,194.0,32.0),"Advanced options",Kind::Quiet);
-        button(c,f,BOOT_BACK,Rect::new(24.0,h-48.0,112.0,32.0),"Back",Kind::Quiet);
-        if self.admin{button(c,f,BOOT_REFRESH,Rect::new(144.0,h-48.0,112.0,32.0),"Refresh",Kind::Quiet);}
-    }
-    fn overview(&self, c: &mut Canvas<'_>, f: &mut Frame<'_>, w: f32) {
-        c.text_fit("Startup and troubleshooting", Rect::new(24.0, 90.0, w-48.0, 30.0), Font::new(23.0, 600), look::T1, Align::Start);
-        c.text_fit("Review the current session before making changes.", Rect::new(24.0, 124.0, w-48.0, 24.0), look::BODY, look::T2, Align::Start);
-        tool_ui::card(c, Rect::new(20.0, 164.0, w-40.0, 96.0), 12.0);
-        c.text_fit("Current boot mode", Rect::new(36.0, 174.0, w-72.0, 22.0), look::BODY, look::T2, Align::Start);
-        c.text_fit(self.boot, Rect::new(36.0, 199.0, w-72.0, 30.0), Font::new(21.0, 600), look::T1, Align::Start);
-        c.text_fit("Read-only • Not a prediction of the next boot.", Rect::new(36.0, 231.0, w-72.0, 20.0), look::BODY, look::T2, Align::Start);
-        tool_ui::card(c, Rect::new(20.0, 272.0, w-40.0, 82.0), 12.0);
-        c.text_fit("Startup apps", Rect::new(36.0, 283.0, w-284.0, 24.0), Font::new(15.0, 600), look::T1, Align::Start);
-        c.text_fit("Manage apps that start with Windows.", Rect::new(36.0, 310.0, w-284.0, 22.0), look::BODY, look::T2, Align::Start);
-        button(c, f, 259, Rect::new(w-230.0, 296.0, 194.0, 34.0), "WinRust Task Manager", Kind::Accent);
-        tool_ui::card(c, Rect::new(20.0, 366.0, w-40.0, 96.0), 12.0);
-        c.text_fit("Boot and advanced settings", Rect::new(36.0, 377.0, w-284.0, 24.0), Font::new(15.0, 600), look::T1, Align::Start);
-        c.text_fit("Change the timeout or configure a Windows loader.", Rect::new(36.0, 403.0, w-284.0, 21.0), look::BODY, look::T2, Align::Start);
-        c.text_fit("Administrator consent required for boot settings.", Rect::new(36.0, 425.0, w-284.0, 21.0), look::BODY, look::T2, Align::Start);
-        button(c, f, 258, Rect::new(w-230.0, 395.0, 194.0, 34.0), "Boot settings", Kind::Quiet);
-    }
-
     fn service_page(&mut self, c: &mut Canvas<'_>, f: &mut Frame<'_>, w: f32) {
-        c.text_fit("Services", Rect::new(24.0, 90.0, w-48.0, 30.0), Font::new(23.0, 600), look::T1, Align::Start);
-        c.text_fit("Select a service to review its configuration or supported startup change.", Rect::new(24.0, 124.0, w-48.0, 24.0), look::BODY, look::T2, Align::Start);
         let (search, filters) = service_controls(w);
         field::field(c, f, SEARCH, search, &mut self.search, "Search display or service name");
         for (i, filter) in StatusFilter::OPTIONS.into_iter().enumerate() {
@@ -801,23 +699,23 @@ impl Config {
                 if self.filter == filter { Kind::Accent } else { Kind::Quiet });
             f.tip(filter.hint());
         }
-        tool_ui::card(c, Rect::new(20.0, 202.0, w-40.0, 254.0), 12.0);
+        tool_ui::card(c, Rect::new(20.0, 130.0, w-40.0, 328.0), 12.0);
         let name_w = w - 300.0;
-        c.text_fit("Service", Rect::new(32.0, 207.0, name_w-8.0, 25.0), look::BODY, look::T2, Align::Start);
-        c.text_fit("Status", Rect::new(w-258.0, 207.0, 96.0, 25.0), look::BODY, look::T2, Align::Start);
-        c.text_fit("Startup", Rect::new(w-152.0, 207.0, 112.0, 25.0), look::BODY, look::T2, Align::Start);
+        c.text_fit("Service", Rect::new(32.0, 135.0, name_w-8.0, 25.0), look::BODY, look::T2, Align::Start);
+        c.text_fit("Status", Rect::new(w-258.0, 135.0, 96.0, 25.0), look::BODY, look::T2, Align::Start);
+        c.text_fit("Startup", Rect::new(w-152.0, 135.0, 112.0, 25.0), look::BODY, look::T2, Align::Start);
         let rows = self.filtered();
         let pages = rows.len().div_ceil(PAGE).max(1);
         let page = self.page.min(pages-1);
         for (i, row) in rows.iter().skip(page*PAGE).take(PAGE).enumerate() {
-            let y = 236.0 + i as f32*42.0;
-            let area=Rect::new(24.0,y,w-48.0,40.0);
+            let y = 164.0 + i as f32*36.0;
+            let area=Rect::new(24.0,y,w-48.0,35.0);
             let hot=f.focusable(SERVICE_ROW_FIRST+i as Id,area);f.hand();
             if hot.hover>0.0{c.fill(area,6.0,look::T1.alpha(0.055*hot.hover));}
             if hot.focus{c.ring(area,6.0,2.0,look::focus_ring());}
             f.tip(format!("{} ({}) • Status: {} • Startup: {}", row.display, row.name, row.state, row.start));
             c.text_fit(&row.display, Rect::new(32.0, y, name_w-8.0, 21.0), Font::new(13.0, 600), look::T1, Align::Start);
-            c.text_fit(&row.name, Rect::new(32.0, y+21.0, name_w-8.0, 18.0), Font::new(12.0, 400), look::T2, Align::Start);
+            c.text_fit(&row.name, Rect::new(32.0, y+18.0, name_w-8.0, 16.0), Font::new(12.0, 400), look::T2, Align::Start);
             c.text_fit(row.state, Rect::new(w-258.0, y, 96.0, 38.0), look::BODY, look::T1, Align::Start);
             c.text_fit(row.start, Rect::new(w-152.0, y, 112.0, 38.0), look::BODY, look::T1, Align::Start);
         }
@@ -844,25 +742,30 @@ impl Config {
 
 impl App for Config {
     fn title(&self) -> String { "System Configuration".into() }
+    fn start(&mut self,hwnd:isize){winrust_ui::window::post(hwnd,INITIAL,0,0);}
+    fn message(&mut self,msg:u32,_:usize,_:isize,cx:&mut Cx){
+        if msg==INITIAL && !self.services && !self.pages.active(){self.pages.open(PROFILES,cx);}
+    }
     fn min_size(&self) -> (f32, f32) { (700.0, 562.0) }
     fn caption_height(&self) -> f32 { 38.0 }
     fn draw(&mut self, c: &mut Canvas<'_>, f: &mut Frame<'_>) {
         let (w, h) = f.size;
         tool_ui::window(c, f, tool_ui::Tool::Configuration, &self.title(), 38.0, true);
-        if self.pages.active(){self.pages.draw(c,f,w,h);return}
-        if self.boot_open{self.boot_page(c,f,w,h);return}
         if self.apply_pending.is_some()||self.detail_pending.is_some(){
             c.text_fit(if self.apply_pending.is_some(){"Applying and verifying the reviewed startup change…"}else{"Reading exact service configuration…"},Rect::new(24.0,90.0,w-48.0,44.0),Font::new(20.0,600),look::T1,Align::Start);
             return
         }
         if self.review.is_some(){self.review_page(c,f,w,h);return}
         if self.detail.is_some(){self.detail_page(c,f,w,h);return}
-        tool_ui::tab(c,f,OVERVIEW,Rect::new(24.0,48.0,118.0,32.0),"Overview",!self.services);
-        tool_ui::tab(c,f,SERVICES, Rect::new(150.0, 48.0, 118.0, 32.0), "Services",self.services);
-        for (id,x,title,width) in [(BOOT_MENU,276.,"Boot",84.),(STARTUP,366.,"Startup",92.),(TOOLS,464.,"Tools",82.),(PROFILES,552.,"Profiles",112.)]{
-            tool_ui::tab(c,f,id,Rect::new(x,48.,width,32.),title,false);
+        let active=if self.services{SERVICES}else{self.pages.tab};
+        if !self.pages.reviewing(){
+            for (i,(id,label)) in TABS.into_iter().enumerate(){
+                tool_ui::tab(c,f,id,Rect::new(16.+i as f32*86.,46.,82.,28.),label,id==active);
+            }
+            c.text_fit(self.boot,Rect::new(452.,46.,w-470.,28.),look::BODY,look::T2,Align::End);
         }
-        if self.services { self.service_page(c, f, w); } else { self.overview(c, f, w); }
+        if self.pages.active(){self.pages.draw(c,f,w,h);return}
+        if self.services { self.service_page(c, f, w); }
         if self.pending.is_none() {
             button(c, f, REFRESH, Rect::new(24.0, h-48.0, 96.0, 32.0), "Refresh", Kind::Quiet);
         }
@@ -872,23 +775,22 @@ impl App for Config {
 
     fn click(&mut self, id: Id, b: Button, _x: f32, _y: f32, cx: &mut Cx) {
         if b != Button::Left { return; }
-        if self.pages.active(){self.pages.click(id,cx);return}
-        if self.boot_open{
-            if self.boot_pending.is_some(){return}
-            if self.boot_review{match id{BOOT_CANCEL=>{self.boot_review=false;self.boot_fitted=false;cx.focus(BOOT_REVIEW);},BOOT_APPLY=>self.boot_apply(cx),_=>{}}}
-            else{match id{
-                BOOT_BACK=>{self.boot_open=false;cx.focus(BOOT_MENU);},BOOT_REFRESH=>self.boot_query(cx),
-                BOOT_ADMIN if !self.admin=>{if !open_admin(cx.hwnd()){cx.toast("Administrator request was cancelled or could not start.",None);}},
-                LOADERS=>{self.boot_open=false;self.pages.open(LOADERS,cx);},
-                BOOT_MINUS|BOOT_PLUS=>if let Some(data)=&self.boot_data{
-                    let v=self.boot_target.unwrap_or(data.timeout);
-                    self.boot_target=Some(if id==BOOT_MINUS{v.saturating_sub(1)}else{v.saturating_add(1)}.clamp(3,999));
-                },
-                BOOT_REVIEW if self.admin&&self.boot_data.as_ref().is_some_and(|d|self.boot_target.is_some_and(|v|v!=d.timeout))=>{self.boot_review=true;self.boot_fitted=false;cx.focus(BOOT_CANCEL);},
-                id if self.admin&&self.boot_data.is_some()&&id>=BOOT_CHOICE&&id<BOOT_CHOICE+BOOT_CHOICES.len() as Id=>{self.boot_target=Some(BOOT_CHOICES[(id-BOOT_CHOICE)as usize]);},_=>{}
-            }}
+        if self.detail.is_none() && self.review.is_none() && self.detail_pending.is_none()
+            && !self.pages.reviewing() && TABS.iter().any(|(tab,_)|*tab==id){
+            if self.pages.writing() || self.apply_pending.is_some(){return}
+            self.pending=None;
+            if self.pages.active() && self.pages.tab==id{return}
+            self.services=id==SERVICES;
+            if self.services{
+                self.pages=pages::Pages::default();
+                self.scan(cx);
+            }else{
+                self.snapshot=None;
+                self.pages.open(id,cx);
+            }
             cx.invalidate();return
         }
+        if self.pages.active(){self.pages.click(id,cx);return}
         if self.apply_pending.is_some()||self.detail_pending.is_some(){return}
         if self.review.is_some(){
             match id{REVIEW_CANCEL=>self.cancel_review(cx),REVIEW_APPLY=>self.confirm_review(cx),_=>{}}
@@ -907,21 +809,10 @@ impl App for Config {
         }
         if let Some(row)=self.selected_row(id){self.load_detail(row,cx);cx.invalidate();return}
         match id {
-            OVERVIEW => self.services = false,
-            SERVICES => {
-                self.services = true;
-                if self.snapshot.is_none() && self.pending.is_none() { self.scan(cx); }
-            }
             REFRESH => {
                 self.boot = current_boot();
                 if self.services { self.scan(cx); }
             }
-            BOOT_MENU|258 if self.pending.is_none()=>{self.boot_open=true;self.boot_query(cx);cx.focus(BOOT_BACK);}
-            STARTUP if self.pending.is_none()=>{self.pages.open(STARTUP,cx);}
-            259 => {
-                if !start_startup() { cx.toast("WinRust Task Manager is not installed or could not start.", None); }
-            }
-            TOOLS|PROFILES if self.pending.is_none()=>{self.snapshot=None;self.services=false;self.pages.open(id,cx);}
             id if self.services && StatusFilter::for_id(id).is_some() => {
                 self.filter = StatusFilter::for_id(id).unwrap_or_default();
                 self.page = 0;
@@ -951,12 +842,6 @@ impl App for Config {
             if vk==0x1b{self.pages.back(cx);return true}
             return false
         }
-        if self.boot_open{
-            if self.boot_pending.is_some(){return true}
-            if vk==0x1b{if self.boot_review{self.boot_review=false;self.boot_fitted=false;cx.focus(BOOT_REVIEW);}else{self.boot_open=false;cx.focus(BOOT_MENU);}cx.invalidate();return true}
-            if self.boot_review&&vk==0x0d{if cx.focus==Some(BOOT_APPLY){self.boot_apply(cx)}else if cx.focus==Some(BOOT_CANCEL){self.boot_review=false;self.boot_fitted=false;}cx.invalidate();return true}
-            return false
-        }
         if self.apply_pending.is_some()||self.detail_pending.is_some(){return true}
         if self.review.is_some(){
             if vk==0x1b{self.cancel_review(cx);return true}
@@ -972,11 +857,11 @@ impl App for Config {
             if self.services && cx.focus == Some(SEARCH) && !self.search.text.is_empty() {
                 self.search.set_text("");
                 self.page = 0;
-            } else if self.services { self.services = false; } else { cx.close_window(); }
+            } else if self.services { self.services = false; self.pending=None; self.pages.open(PROFILES,cx); } else { cx.close_window(); }
             cx.invalidate();
             return true;
         }
-        if !self.pages.active() && !self.boot_open && self.services && cx.focus == Some(SEARCH) {
+        if !self.pages.active() && self.services && cx.focus == Some(SEARCH) {
             let event = field::key(&mut self.search, cx, vk, mods, now_ms());
             if event == Ev::Edited { self.page = 0; }
             cx.invalidate();
@@ -986,23 +871,15 @@ impl App for Config {
     }
     fn text(&mut self, value: &str, cx: &mut Cx) {
         if self.detail.is_some()||self.detail_pending.is_some()||self.apply_pending.is_some(){return}
-        if !self.pages.active() && !self.boot_open && self.services && cx.focus == Some(SEARCH) {
+        if !self.pages.active() && self.services && cx.focus == Some(SEARCH) {
             field::text(&mut self.search, value, now_ms());
             self.page = 0;
             cx.invalidate();
         }
     }
-    fn close(&mut self,_:&mut Cx)->bool{!self.pages.busy()&&self.apply_pending.is_none()&&!self.boot_writing}
+    fn close(&mut self,_:&mut Cx)->bool{!self.pages.writing()&&self.apply_pending.is_none()}
     fn wake(&mut self, cx: &mut Cx) {
         if self.pages.active(){self.pages.wake(cx);return}
-        if let Some(rx)=&self.boot_pending{
-            match rx.try_recv(){
-                Ok(result)=>{let writing=self.boot_writing;self.boot_pending=None;self.boot_writing=false;match result{Ok(data)=>{if writing{self.boot_notice=format!("Verified boot menu timeout: {} seconds.",data.timeout);cx.toast(self.boot_notice.clone(),None);}self.boot_data=Some(data);},Err(e)=>{self.boot_notice=e;self.boot_data=None;}}cx.focus(BOOT_BACK);cx.invalidate();},
-                Err(TryRecvError::Disconnected)=>{self.boot_pending=None;self.boot_writing=false;self.boot_data=None;self.boot_notice="Boot configuration worker stopped. Inspect current settings; no retry.".into();cx.invalidate();},
-                Err(TryRecvError::Empty)=>cx.wake_in(75),
-            }
-            return
-        }
         if let Some(rx)=&self.detail_pending{
             match rx.try_recv(){
                 Ok(result)=>{
@@ -1057,7 +934,7 @@ impl App for Config {
 
 pub fn run() {
     let code = run_window(Box::new(Config::new()), Options {
-        class: "WinRustSystemConfiguration", size: (760.0, 580.0), icon: 1, place_file: None,
+        class: "WinRustSystemConfiguration", size: (728.0, 566.0), icon: 1, place_file: None,
     });
     quit(code as u32);
 }

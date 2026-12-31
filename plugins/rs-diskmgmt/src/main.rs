@@ -70,15 +70,17 @@ fn main() {
     }
     winrust_common::uac::require_admin(&mut args, false);
     let start = cmdline::parse(&args);
-    // no Direct2D here: Windows' own Disk Management, past the redirect that sent us its start
-    if winrust_ui::gfx::Gfx::new(1.0).is_err() {
-        quit(u32::from(!system::start_windows_disk_management()));
-    }
     // one window at a time: a second start brings the first forward
     if !start.relaunched && system::bring_forward() {
         quit(0);
     }
-    let code = run(Box::new(view::View::live()), Options { class: system::CLASS, size: (1040.0, 660.0), icon: 1, place_file: place_path("rs-diskmgmt") });
+    let code = run(Box::new(view::View::live()), Options { class: system::CLASS, size: (944.0, 588.0), icon: 1, place_file: place_path("rs-diskmgmt") });
+    if code != 0 {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR};
+        let title = winrust_common::wide("WinRust Disk Management");
+        let message = winrust_common::wide("WinRust could not open the disk management window. Please restart the application.");
+        unsafe { MessageBoxW(std::ptr::null_mut(), message.as_ptr(), title.as_ptr(), MB_ICONERROR); }
+    }
     quit(code as u32);
 }
 

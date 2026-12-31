@@ -133,9 +133,12 @@ fn main() {
     let mmc = format!(r"{system32}\mmc.exe");
     let pf = std::env::current_exe().ok().and_then(|e| Some(e.parent()?.parent()?.to_path_buf()));
     if let Some(exe) = pf.and_then(|pf| route(mmc_line, &system32, &pf, Path::is_file))
-        && let Ok(mut child) = std::process::Command::new(&exe).raw_arg(mmc_line).spawn()
     {
-        std::process::exit(child.wait().ok().and_then(|s| s.code()).unwrap_or(0));
+        match std::process::Command::new(&exe).raw_arg(mmc_line).spawn() {
+            Ok(mut child) => std::process::exit(child.wait().ok().and_then(|s| s.code()).unwrap_or(1)),
+            Err(_) if exe.ends_with("rs-diskmgmt.exe") => std::process::exit(1),
+            Err(_) => {}
+        }
     }
     // started by hand (no mmc path first): mmc's path is put in front, as Windows would have
     let first_is_mmc = split(mmc_line).first().is_some_and(|a| is_mmc(a));

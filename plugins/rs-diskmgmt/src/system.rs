@@ -27,21 +27,6 @@ pub fn relaunch_as_admin() -> bool {
     unsafe { ShellExecuteW(null_mut(), wide("runas").as_ptr(), wide(&exe.to_string_lossy()).as_ptr(), wide(crate::cmdline::RELAUNCHED).as_ptr(), null(), 1) as usize > 32 }
 }
 
-/// Windows' own Disk Management, past the redirect that sends it to us: what runs when this PC cannot draw our window.
-pub fn start_windows_disk_management() -> bool {
-    let root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
-    let mmc = format!(r"{root}\System32\mmc.exe");
-    let line = format!("\"{mmc}\" \"{root}\\System32\\diskmgmt.msc\"");
-    match winrust_common::ifeo::spawn_past(&mmc, &line) {
-        Ok(h) => {
-            // SAFETY: the process handle `spawn_past` handed us, closed once.
-            unsafe { windows_sys::Win32::Foundation::CloseHandle(h) };
-            true
-        }
-        Err(_) => false,
-    }
-}
-
 /// The volume opened in the user's file manager.
 pub fn open_in_explorer(letter: char) {
     let root = format!("{letter}:\\");

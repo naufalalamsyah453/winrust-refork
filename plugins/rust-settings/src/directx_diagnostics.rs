@@ -253,20 +253,19 @@ impl DxApp{
 }
 impl App for DxApp{
     fn title(&self)->String{"DirectX Diagnostics".into()}
-    fn min_size(&self)->(f32,f32){(740.0,650.0)}
+    fn min_size(&self)->(f32,f32){(740.0,584.0)}
     fn caption_height(&self)->f32{38.0}
     fn start(&mut self,hwnd:isize){self.refresh(hwnd);}
     fn draw(&mut self,c:&mut Canvas<'_>,f:&mut Frame<'_>){
         let(w,h)=f.size;tool_ui::window(c, f, tool_ui::Tool::Diagnostics, &self.title(), 38.0, true);
         if let Some(p)=&mut self.picker{p.draw(c,f,Rect::new(16.0,48.0,w-32.0,h-64.0));return}
-        c.text_fit("DirectX and device information",Rect::new(24.0,50.0,w-48.0,34.0),Font::new(23.0,600),look::T1,Align::Start);
-        c.text_fit(["Your Windows version, processor, memory and installed DirectX version","Graphics cards, available video memory, resolution and installed drivers","Speakers, microphones and audio drivers","Keyboards, controllers and other input devices","DirectX components installed on your PC","Hardware detected by Windows","Filters used to play audio and video"][self.tab],Rect::new(24.0,88.0,w-48.0,24.0),look::BODY,look::T2,Align::Start);
+        c.text_fit(["Your Windows version, processor, memory and installed DirectX version","Graphics cards, available video memory, resolution and installed drivers","Speakers, microphones and audio drivers","Keyboards, controllers and other input devices","DirectX components installed on your PC","Hardware detected by Windows","Filters used to play audio and video"][self.tab],Rect::new(24.0,80.0,w-48.0,22.0),look::BODY,look::T2,Align::Start);
         let tw=(w-48.0)/SECTIONS.len() as f32;
-        for(i,(label,_))in SECTIONS.iter().enumerate(){tool_ui::tab(c,f,TAB_FIRST+i as Id,Rect::new(24.0+i as f32*tw,120.0,tw-4.0,32.0),label,self.tab==i);}
-        tool_ui::card(c, Rect::new(24.0,166.0,w-48.0,350.0), 10.0);
+        for(i,(label,_))in SECTIONS.iter().enumerate(){tool_ui::tab(c,f,TAB_FIRST+i as Id,Rect::new(24.0+i as f32*tw,46.0,tw-4.0,28.0),label,self.tab==i);}
+        tool_ui::card(c, Rect::new(24.0,108.0,w-48.0,344.0), 10.0);
         if let Some(s)=self.section(){
             for(i,value)in s.fields.iter().skip(self.page*PAGE).take(PAGE).enumerate(){
-                let y=172.0+i as f32*37.0;let a=Rect::new(32.0,y,w-64.0,36.0);
+                let y=114.0+i as f32*37.0;let a=Rect::new(32.0,y,w-64.0,36.0);
                 if i > 0 { tool_ui::divider(c,36.0,y-1.0,w-72.0); }
                 let hot=f.item(FIELD_FIRST+i as Id,a);tool_ui::row(c,a,false,hot.hover);f.tip(format!("{}/{}\n{}",value.group,value.name,value.value));
                 let label=readable(&value.name);
@@ -275,10 +274,10 @@ impl App for DxApp{
                 c.text_fit(&value.value,Rect::new(w*0.33,y,w*0.67-38.0,36.0),look::BODY,look::T1,Align::Start);
             }
             if s.fields.is_empty(){c.text_fit(if s.partial{"Windows did not report information for this category."}else{"No devices or components were reported."},Rect::new(36.0,212.0,w-72.0,48.0),look::BODY,look::T2,Align::Center);}
-            c.text_fit(&format!("{} details{}",s.fields.len(),if s.partial{" · some details unavailable"}else{""}),Rect::new(24.0,522.0,w-270.0,30.0),look::BODY,look::T2,Align::Start);
-            if self.page>0{button(c,f,PREV,Rect::new(w-248.0,522.0,76.0,30.0),"Previous",Kind::Quiet);}
-            c.text_fit(&format!("{}/{}",self.page+1,self.pages()),Rect::new(w-168.0,522.0,58.0,30.0),look::BODY,look::T2,Align::Center);
-            if self.page+1<self.pages(){button(c,f,NEXT,Rect::new(w-106.0,522.0,82.0,30.0),"Next",Kind::Quiet);}
+            c.text_fit(&format!("{} details{}",s.fields.len(),if s.partial{" · some details unavailable"}else{""}),Rect::new(24.0,458.0,w-270.0,30.0),look::BODY,look::T2,Align::Start);
+            if self.page>0{button(c,f,PREV,Rect::new(w-248.0,458.0,76.0,30.0),"Previous",Kind::Quiet);}
+            c.text_fit(&format!("{}/{}",self.page+1,self.pages()),Rect::new(w-168.0,458.0,58.0,30.0),look::BODY,look::T2,Align::Center);
+            if self.page+1<self.pages(){button(c,f,NEXT,Rect::new(w-106.0,458.0,82.0,30.0),"Next",Kind::Quiet);}
         }else{c.text_fit(if self.pending.is_some(){"Collecting diagnostics…"}else{&self.status},Rect::new(36.0,230.0,w-72.0,50.0),look::BODY,look::T2,Align::Center);}
         if !self.status.is_empty(){let area=Rect::new(24.0,h-86.0,w-48.0,26.0);f.item(110,area);f.tip(self.status.clone());c.text_fit(&self.status,area,look::BODY,look::T2,Align::Start);}
         if self.pending.is_none()&&self.saving.is_none(){button(c,f,REFRESH,Rect::new(24.0,h-46.0,96.0,30.0),"Refresh",Kind::Quiet);}
@@ -327,7 +326,7 @@ impl App for DxApp{
         cx.invalidate();
     }
 }
-pub fn run(){let code=run_window(Box::new(DxApp::new()),Options{class:"WinRustDirectXDiagnostics",size:(960.0,680.0),icon:1,place_file:None});quit(code as u32);}
+pub fn run(){let code=run_window(Box::new(DxApp::new()),Options{class:"WinRustDirectXDiagnostics",size:(860.0,600.0),icon:1,place_file:None});quit(code as u32);}
 #[cfg(test)]
 mod tests{
     use super::*;

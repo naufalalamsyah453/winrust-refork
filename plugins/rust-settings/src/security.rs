@@ -98,7 +98,7 @@ impl Security{
 }
 impl App for Security{
     fn title(&self)->String{"WinRust Security".into()}
-    fn min_size(&self)->(f32,f32){(950.0,650.0)}
+    fn min_size(&self)->(f32,f32){(950.0,606.0)}
     fn caption_height(&self)->f32{38.0}
     fn start(&mut self,hwnd:isize){post(hwnd,READY+1,0,0);}
     fn draw(&mut self,c:&mut Canvas<'_>,f:&mut Frame<'_>){
@@ -122,11 +122,11 @@ impl App for Security{
         ];
         tool_ui::sidebar(c, Rect::new(0.0,39.0,232.0,h-39.0));
         for (i,(name,_)) in TABS.iter().enumerate() {
-            tool_ui::nav(c,f,20+i as Id,Rect::new(8.0,61.0+42.0*i as f32,216.0,36.0),ICONS[i],name,i==self.tab);
+            tool_ui::nav(c,f,20+i as Id,Rect::new(8.0,52.0+36.0*i as f32,216.0,31.0),ICONS[i],name,i==self.tab);
         }
-        c.text_fit(TABS[self.tab].0,Rect::new(x,58.0,width,40.0),Font::new(25.0,600),look::T1,Align::Start);
-        c.text_fit(TABS[self.tab].1,Rect::new(x,103.0,width,32.0),look::BODY,look::T2,Align::Start);
-        tool_ui::card(c, Rect::new(x,152.0,width,352.0), 12.0);
+        c.text_fit(TABS[self.tab].0,Rect::new(x,50.0,width,28.0),Font::new(18.0,600),look::T1,Align::Start);
+        c.text_fit(TABS[self.tab].1,Rect::new(x,80.0,width,24.0),look::BODY,look::T2,Align::Start);
+        tool_ui::card(c, Rect::new(x,114.0,width,316.0), 12.0);
         if let Some(i)=self.confirm{
             txt(c,ACTIONS[i].1,x+16.0,180.0,width-32.0);
             if matches!(i,2|9){
@@ -142,9 +142,9 @@ impl App for Security{
         } else {
             if self.rows.is_empty(){txt(c,if self.rx.is_some(){"Reading security information…"}else{"No information to display. Check the message below."},x+16.0,185.0,width-32.0);}
             for (j,r) in self.rows.iter().skip(self.page*PAGE).take(PAGE).enumerate(){
-                let y=158.0+j as f32*42.0;
+                let y=120.0+j as f32*38.0;
                 if j > 0 { tool_ui::divider(c,x+14.0,y-1.0,width-28.0); }
-                let area=Rect::new(x+4.0,y,width-8.0,40.0);
+                let area=Rect::new(x+4.0,y,width-8.0,36.0);
                 let hot=f.item(200+j as Id,area);
                 tool_ui::row(c,area,false,hot.hover); f.tip(r[..3].join(" · "));
                 txt(c,&r[0],x+14.0,y,width*0.37-20.0);
@@ -153,17 +153,17 @@ impl App for Security{
             }
             if self.rx.is_none(){
                 let list=actions(self.tab);let bw=(width/list.len().max(1) as f32).min(174.0);
-                for (j,&i) in list.iter().enumerate(){button(c,f,40+i as Id,Rect::new(x+j as f32*bw,518.0,bw-6.0,34.0),ACTIONS[i].0,Kind::Quiet);}
-                if self.tab==1{button(c,f,68,Rect::new(14.0,506.0,214.0,34.0),"Update definitions",Kind::Quiet);}
-                if self.tab==4{button(c,f,65,Rect::new(x+180.0,518.0,165.0,34.0),"Firewall rules",Kind::Quiet);}
-                if self.tab==8{button(c,f,66,Rect::new(x,518.0,210.0,34.0),"Microsoft Family Safety",Kind::Quiet);}
-                button(c,f,62,Rect::new(x,h-56.0,108.0,34.0),"Refresh",Kind::Quiet);
-                if self.page>0{button(c,f,63,Rect::new(w-228.0,h-56.0,92.0,34.0),"Previous",Kind::Quiet);}
-                if (self.page+1)*PAGE<self.rows.len(){button(c,f,64,Rect::new(w-124.0,h-56.0,92.0,34.0),"Next",Kind::Quiet);}
-                if !winrust_common::proc::elevated(){button(c,f,67,Rect::new(14.0,h-56.0,214.0,34.0),"Run as administrator",Kind::Quiet);}
+                for (j,&i) in list.iter().enumerate(){button(c,f,40+i as Id,Rect::new(x+j as f32*bw,444.0,bw-6.0,29.0),ACTIONS[i].0,Kind::Quiet);}
+                if self.tab==1{button(c,f,68,Rect::new(14.0,444.0,214.0,29.0),"Update definitions",Kind::Quiet);}
+                if self.tab==4{button(c,f,65,Rect::new(x+180.0,444.0,165.0,29.0),"Firewall rules",Kind::Quiet);}
+                if self.tab==8{button(c,f,66,Rect::new(x,444.0,210.0,29.0),"Microsoft Family Safety",Kind::Quiet);}
+                button(c,f,62,Rect::new(x,h-46.0,84.0,29.0),"Refresh",Kind::Quiet);
+                if self.page>0{button(c,f,63,Rect::new(w-228.0,h-46.0,92.0,29.0),"Previous",Kind::Quiet);}
+                if (self.page+1)*PAGE<self.rows.len(){button(c,f,64,Rect::new(w-124.0,h-46.0,92.0,29.0),"Next",Kind::Quiet);}
+                if !winrust_common::proc::elevated(){button(c,f,67,Rect::new(14.0,h-46.0,214.0,29.0),"Run as administrator",Kind::Quiet);}
             }
         }
-        txt(c,&self.status,x, h-94.0,width);
+        txt(c,&self.status,x, h-87.0,width);
     }
     fn click(&mut self,id:Id,b:Button,_:f32,_:f32,cx:&mut Cx){
         if b!=Button::Left{return}
@@ -216,7 +216,7 @@ impl App for Security{
 }
 pub fn run(tab:usize){
     let app=Security{tab:tab.min(TABS.len()-1),page:0,rows:vec![],status:String::new(),rx:None,confirm:None,picker:None,folder:String::new()};
-    let code=run_window(Box::new(app),Options{class:"WinRustSecurity",size:(1080.0,710.0),icon:1,place_file:None});quit(code as u32)
+    let code=run_window(Box::new(app),Options{class:"WinRustSecurity",size:(972.0,626.0),icon:1,place_file:None});quit(code as u32)
 }
 #[cfg(test)]
 mod tests{

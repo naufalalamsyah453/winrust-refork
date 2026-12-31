@@ -32,7 +32,7 @@ pub fn is_program(target: &str) -> bool {
     if t.is_empty() || is_uri(t) {
         return false;
     }
-    directx_diagnostics_target(t, "") || system_configuration_target(t, "") || system_properties_tab(t, "").is_some() || PROGRAM_EXTS.contains(&ext_of(t).as_str())
+    t.eq_ignore_ascii_case("diskmgmt") || directx_diagnostics_target(t, "") || system_configuration_target(t, "") || system_properties_tab(t, "").is_some() || PROGRAM_EXTS.contains(&ext_of(t).as_str())
 }
 
 /// A protocol URI or a shell address: the shell's, even when its host name ends in `.com` like an exe would.
@@ -114,8 +114,38 @@ pub fn directx_diagnostics_target(file:&str,args:&str)->bool{
     [root.join("System32"),root.join("SysWOW64")].iter().any(|p|p.as_os_str().eq_ignore_ascii_case(parent.as_os_str()))
 }
 
+/// Accept local disk consoles only. Keep custom snap-ins, remote targets
+/// and MMC authoring requests with their original handler.
+fn local_disk_console(file: &str, args: &str, root: &std::path::Path) -> bool {
+    fn canonical(s: &str, root: &std::path::Path, names: &[&str]) -> bool {
+        let s = s.trim();
+        let s = s.strip_prefix('"').and_then(|v| v.strip_suffix('"')).unwrap_or(s);
+        names.iter().any(|name| s.eq_ignore_ascii_case(name) ||
+            ["System32", "SysWOW64", "Sysnative"].iter().any(|dir|
+                root.join(dir).join(name).as_os_str().eq_ignore_ascii_case(std::ffi::OsStr::new(s))))
+    }
+    let mut disk = canonical(file, root, &["diskmgmt.msc"]) || file.eq_ignore_ascii_case("diskmgmt");
+    if !disk && !canonical(file, root, &["mmc", "mmc.exe"]) { return false; }
+    let mut quoted = false;
+    for arg in args.split(|c: char| {
+        if c == '"' { quoted = !quoted; }
+        !quoted && c.is_ascii_whitespace()
+    }).filter(|s| !s.is_empty()) {
+        if matches!(arg.to_ascii_lowercase().as_str(), "/s"|"-s"|"/32"|"-32"|"/64"|"-64") { continue; }
+        if disk || !canonical(arg, root, &["diskmgmt.msc"]) { return false; }
+        disk = true;
+    }
+    disk && !quoted
+}
+
 /// The installed native control-panel tools that WinRust can explicitly route.
 pub fn settings_tool_command(file: &str, args: &str) -> Option<(std::path::PathBuf, Vec<String>)> {
+    if let Some(root) = std::env::var_os("SystemRoot")
+        && local_disk_console(file, args, std::path::Path::new(&root))
+        && let Some(exe) = crate::installed(r"rs-diskmgmt\rs-diskmgmt.exe")
+    {
+        return Some((exe, Vec::new()));
+    }
     if let Some((exe, tab)) = system_properties_command(file, args) {
         return Some((exe, vec!["--system-properties".into(), tab.into()]));
     }
@@ -293,6 +323,21 @@ fn shell_execute(target: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::is_program;
+
+    #[test]
+    fn local_disk_management_routes_without_redirecting_other_consoles() {
+        let root = std::path::Path::new(r"C:\Windows");
+        let local = |f, a| super::local_disk_console(f, a, root);
+        assert!(local("diskmgmt.msc", ""));
+        assert!(local(r"C:\Windows\System32\DiskMgmt.msc", "/s"));
+        assert!(local("mmc.exe", r#"/s "C:\Windows\SysWOW64\diskmgmt.msc" -32"#));
+        assert!(local(r"C:\Windows\System32\mmc.exe", "diskmgmt.msc"));
+        assert!(!local("mmc", "diskmgmt.msc /computer:remote"));
+        assert!(!local("mmc", "/a diskmgmt.msc"));
+        assert!(!local("mmc", "diskmgmt.msc other.msc"));
+        assert!(!local(r"C:\Tools\diskmgmt.msc", ""));
+        assert!(!local(r"C:\Tools\mmc.exe", "diskmgmt.msc"));
+    }
 
     #[test]
     fn programs_are_told_from_shell_targets() {
