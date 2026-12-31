@@ -230,6 +230,7 @@ impl Editor {
         c.text_fit(title, Rect::new(24.,50.,w-48.,36.), Font::new(21.,600), look::T1, Align::Start);
         let port = if self.selected[0] == 0 { "Local ports" } else { "Remote ports" };
         let step = ((h-254.)/10.).clamp(33.,52.);
+        winrust_ui::widgets::tool::card(c, Rect::new(14.,88.,w-28.,48.+step*5.), 10.0);
         for (i, label) in ["Name", port, "Direction", "Action", "Profile", "Protocol"].iter().enumerate() {
             let y = 96. + step*i as f32;
             let id = NAME+i as Id;

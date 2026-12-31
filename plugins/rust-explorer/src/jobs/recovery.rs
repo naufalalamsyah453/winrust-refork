@@ -1,6 +1,7 @@
 //! Inspect and recover retained transfer files. Mutating operations require an
 //! explicit frozen review and never execute the paths from recovery plans.
 //! Recovery plans are untrusted display hints, NEVER instructions or targets.
+use winrust_ui::widgets::tool as tool_ui;
 use super::{fixed_path,queue_dir,replace_stamp,replace_stamp_handle,QueueDir,ReplaceStamp};
 use std::{collections::HashMap,fs::{self,File,OpenOptions},io::{self,BufRead,BufReader,Read,Seek,SeekFrom,Write},os::windows::{fs::OpenOptionsExt,io::AsRawHandle},path::{Component,Path,PathBuf,Prefix},sync::{Arc,Mutex,atomic::{AtomicBool,AtomicIsize,AtomicUsize,Ordering::Relaxed}},time::Instant};
 use windows_sys::Win32::Storage::FileSystem::{GetFileInformationByHandle,BY_HANDLE_FILE_INFORMATION,FILE_FLAG_BACKUP_SEMANTICS,FILE_FLAG_OPEN_REPARSE_POINT,FILE_READ_ATTRIBUTES,FILE_SHARE_READ,FILE_SHARE_WRITE};
@@ -878,7 +879,7 @@ impl App for Manager{
     fn min_size(&self)->(f32,f32){(690.0,650.0)}
     fn start(&mut self,h:isize){self.hwnd=h;ACTIVE_HWND.store(h,Relaxed)}
     fn draw(&mut self,c:&mut Canvas<'_>,f:&mut Frame<'_>){
-        let(w,h)=f.size;c.fill(Rect::new(0.0,0.0,w,h),0.0,look::WELL);
+        let(w,h)=f.size;tool_ui::popup(c, w, h);
         if let Some(review)=&self.review{self.draw_review(c,f,review);return}
         if let Some(plan)=&self.export_review{self.draw_export_review(c,f,plan);return}
         c.text_fit("Recovery Manager",Rect::new(20.0,12.0,w-40.0,36.0),Font::new(24.0,600),look::T1,Align::Start);
@@ -889,7 +890,7 @@ impl App for Manager{
         if self.filtered.is_empty(){c.text_fit("No available recovery files here.",Rect::new(20.0,146.0,w-40.0,28.0),look::BODY,look::T2,Align::Start);}
         for (row,&i) in self.filtered.iter().skip(self.page*ROWS).take(ROWS).enumerate(){
             let e=&self.catalog.entries[i];let y=140.0+row as f32*45.0;
-            c.fill(Rect::new(20.0,y,w-40.0,42.0),6.0,look::CARD);
+            tool_ui::card(c, Rect::new(20.0,y,w-40.0,42.0), 6.0);
             c.text_fit(&format!("{} · {}",e.kind,e.path.file_name().unwrap_or_default().to_string_lossy()),Rect::new(29.0,y+1.0,w-170.0,20.0),look::BODY,look::T1,Align::Start);
             let detail=if e.hint.is_empty(){e.path.display().to_string()}else{format!("Plan hint: {}",e.hint)};
             c.text_fit(&format!("{} · {}",crate::size_text(e.stamp.size),detail),Rect::new(29.0,y+21.0,w-170.0,18.0),look::BODY,look::T2,Align::Start);

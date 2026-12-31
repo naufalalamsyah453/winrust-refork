@@ -1,6 +1,7 @@
 //! Conservative safe removal of a selected removable or verified fixed USB disk. Only an exact
 //! disk interface is allowed; never walk up to a USB controller/hub, force
 //! a dismount, disable a devnode or ignore a PnP veto.
+use winrust_ui::widgets::tool as tool_ui;
 use std::{collections::HashSet, path::Path, ptr::{null,null_mut}, sync::{Arc,atomic::{AtomicBool,Ordering}}};
 use winrust_ui::{core::App, frame::{Button,Cx,Frame,Id,Mods}, gfx::{Align,Canvas,Font,Rect}, widgets::{button::{button,Kind},look}, window::{Options,run as run_window}};
 use windows_sys::Win32::{
@@ -454,7 +455,7 @@ impl App for EjectReview{
     fn min_size(&self)->(f32,f32){(600.0,348.0)}
     fn draw(&mut self,c:&mut Canvas<'_>,f:&mut Frame<'_>){
         let(w,h)=f.size;
-        c.fill(Rect::new(0.0,0.0,w,h),0.0,look::WELL);
+        tool_ui::popup(c, w, h);
         c.text_fit("Safely remove the entire device?",Rect::new(20.0,12.0,w-40.0,34.0),Font::new(23.0,600),look::T1,Align::Start);
         c.text_fit(&format!("Selected {}: • {} affected volume(s)",self.selected,self.members.len()),Rect::new(20.0,50.0,w-40.0,24.0),look::BODY,look::T1,Align::Start);
         c.text_fit("Close open files. New WinRust file operations are blocked during review.",Rect::new(20.0,76.0,w-40.0,24.0),look::BODY,look::T2,Align::Start);

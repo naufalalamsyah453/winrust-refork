@@ -48,6 +48,7 @@
 
 | Milestone | Scope as of 22 December 2026 |
 | --- | --- |
+| v0.8.87 | Regedit-inspired navigation, panels and title bars for REfork utilities and Explorer dialogs. |
 | v0.8.86 | Fix: **Check now** updates even while automatic updates are off (asks first, then shows the result). |
 | v0.8.85 | Fix: the application's own Open/Save dialog no longer stays next to the WinRust picker. |
 | v0.8.84 | Android Control Center stacks brightness and volume above the tiles while keeping audio output selection. |
@@ -93,6 +94,12 @@
 | [v0.8.38](https://github.com/naufalalamsyah453/winrust-refork/releases/tag/v0.8.38) | Administration, interactive DxDiag routing, standard file dialog assistance and multiselect. |
 | [v0.8.37](https://github.com/naufalalamsyah453/winrust-refork/releases/tag/v0.8.37) | Published from [PR #3](https://github.com/naufalalamsyah453/winrust-refork/pull/3). P0 baseline and the P1 features below. |
 | Next | Desktop checks of the COM file picker (events, customization), P3 and wider picker compatibility. Third-party notifications remain deferred. |
+
+### Changes in v0.8.87
+
+- WinRust Security, DirectX Diagnostics, System Configuration, System Properties, Administration and Font Viewer now share visual cues from WinRust Registry Editor.
+- Updated tool icons, active tabs, focus indicators and panel borders help separate navigation from content in light and dark themes.
+- Updated WinRust Dialog, Open With, file properties, transfers, recovery and device dialogs.
 
 ### Changes in v0.8.86
 

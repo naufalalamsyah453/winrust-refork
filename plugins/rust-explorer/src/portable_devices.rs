@@ -3,6 +3,7 @@
 //! All COM interfaces and the connection stay on one dedicated worker.
 //! Browse/copy-out use read-only access. Copy-in opens a separate write session only
 //! after explicit review, creates a new object, and verifies its primary data.
+use winrust_ui::widgets::tool as tool_ui;
 use std::{
     collections::HashSet,
     ptr::null_mut,
@@ -1904,7 +1905,7 @@ impl App for DeviceDialog{
     fn start(&mut self,hwnd:isize){self.hwnd=hwnd;self.start_worker();}
     fn draw(&mut self,c:&mut Canvas<'_>,f:&mut Frame<'_>){
         let(w,h)=f.size;
-        c.fill(Rect::new(0.0,0.0,w,h),0.0,look::WELL);
+        tool_ui::popup(c, w, h);
         if let Some(picker)=self.picker.as_mut(){picker.draw(c,f,Rect::new(0.0,0.0,w,h));return}
         if let Some(p)=&self.progress{self.draw_progress(c,f,p);return}
         if self.import_review.is_some(){self.draw_import_review(c,f);return}

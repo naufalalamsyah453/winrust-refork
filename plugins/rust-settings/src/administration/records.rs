@@ -177,6 +177,7 @@ impl Form {
         let last=if self.task {
             if self.program.is_empty() {"Choose .exe…".into()} else {self.program.clone()}
         } else if self.password.len==0 {"Enter password".into()} else {"••••••••".into()};
+        winrust_ui::widgets::tool::card(c, Rect::new(14.,118.,w-28.,178.), 10.0);
         for (i,value) in [name,self.value.clone(),last].into_iter().enumerate() {
             let id=FIRST+i as Id;
             let y=130.+i as f32*58.;

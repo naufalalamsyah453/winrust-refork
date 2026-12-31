@@ -2,6 +2,7 @@
 //! directly; nothing is registered under the Windows system class IDs.
 //! The WinRust renderer is used only in the isolated broker executable.
 #![allow(non_snake_case)]
+use winrust_ui::widgets::tool as tool_ui;
 use std::{cell::RefCell, ffi::{OsStr,OsString}, os::windows::{ffi::{OsStrExt,OsStringExt},fs::MetadataExt},
     path::{Path,PathBuf,Component,Prefix}, sync::{Arc,Mutex}};
 use windows::{
@@ -15,7 +16,7 @@ use windows::{
 };
 use winrust_common::guarded_save::SaveTarget;
 use winrust_ui::{core::App,frame::{Button,Cx,Frame,Id,Mods},gfx::{Canvas,Rect,Align,Font},
-    widgets::{caption,look,button::{button,Kind},picker::{Picker,Choice,Mode,CompatFilter}},
+    widgets::{look,button::{button,Kind},picker::{Picker,Choice,Mode,CompatFilter}},
     window::{Options,run as run_window,post}};
 
 const CANCELLED:HRESULT=HRESULT(0x800704c7u32 as i32);
@@ -239,11 +240,9 @@ impl App for DialogWindow{
         }
     }
     fn draw(&mut self,c:&mut Canvas<'_>,f:&mut Frame<'_>){
-        let(w,h)=f.size;c.fill(Rect::new(0.0,0.0,w,h),0.0,look::WELL);
-        let cap=Rect::new(0.0,0.0,w,38.0);c.fill(cap,0.0,look::MENU_SOLID);
-        let right=caption::window_buttons(c,f,cap);
-        c.text_fit(&self.title(),Rect::new(16.0,0.0,(right-28.0).max(1.0),38.0),look::BODY,look::T1,Align::Start);
+        let(w,h)=f.size;tool_ui::window(c, f, tool_ui::Tool::Folder, &self.title(), 38.0, true);
         if let Some((path,_,_))=&self.review{
+            tool_ui::card(c,Rect::new(16.0,90.0,w-32.0,168.0),10.0);
             c.text_fit("Replace existing file?",Rect::new(28.0,104.0,w-56.0,42.0),Font::new(23.0,600),look::T1,Align::Start);
             let line=Rect::new(28.0,162.0,w-56.0,40.0);f.item(899,line);f.tip(path.display().to_string());
             c.text_fit(&path.display().to_string(),line,look::BODY,look::T1,Align::Start);

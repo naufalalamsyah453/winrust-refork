@@ -1,5 +1,6 @@
 //! Native, read-only DirectX diagnostics. The Windows SDK provider supplies
 //! data; we never launch dxdiag.exe or change graphics/audio settings.
+use winrust_ui::widgets::tool as tool_ui;
 use std::{ffi::c_void,path::{Path,PathBuf},ptr::null_mut,sync::mpsc::{self,Receiver,TryRecvError}};
 use windows::core::{GUID,HRESULT,Interface,PCWSTR,PWSTR};
 use windows::Win32::System::{
@@ -9,7 +10,7 @@ use windows::Win32::System::{
 use winrust_common::guarded_save::SaveTarget;
 use winrust_ui::{
     core::App,frame::{Button,Cx,Frame,Id,Mods},gfx::{Align,Canvas,Font,Rect},
-    widgets::{caption,look,button::{button,Kind},picker::{Picker,Choice}},
+    widgets::{look,button::{button,Kind},picker::{Picker,Choice}},
     window::{Options,run as run_window,quit,post},
 };
 
@@ -256,20 +257,18 @@ impl App for DxApp{
     fn caption_height(&self)->f32{38.0}
     fn start(&mut self,hwnd:isize){self.refresh(hwnd);}
     fn draw(&mut self,c:&mut Canvas<'_>,f:&mut Frame<'_>){
-        let(w,h)=f.size;c.fill(Rect::new(0.0,0.0,w,h),0.0,look::WELL);
-        let title=Rect::new(0.0,0.0,w,38.0);c.fill(title,0.0,look::MENU_SOLID);
-        let right=caption::window_buttons(c,f,title);
-        c.text_fit("DirectX Diagnostics",Rect::new(16.0,0.0,(right-28.0).max(1.0),38.0),look::BODY,look::T1,Align::Start);
+        let(w,h)=f.size;tool_ui::window(c, f, tool_ui::Tool::Diagnostics, &self.title(), 38.0, true);
         if let Some(p)=&mut self.picker{p.draw(c,f,Rect::new(16.0,48.0,w-32.0,h-64.0));return}
         c.text_fit("DirectX and device information",Rect::new(24.0,50.0,w-48.0,34.0),Font::new(23.0,600),look::T1,Align::Start);
         c.text_fit(["Your Windows version, processor, memory and installed DirectX version","Graphics cards, available video memory, resolution and installed drivers","Speakers, microphones and audio drivers","Keyboards, controllers and other input devices","DirectX components installed on your PC","Hardware detected by Windows","Filters used to play audio and video"][self.tab],Rect::new(24.0,88.0,w-48.0,24.0),look::BODY,look::T2,Align::Start);
         let tw=(w-48.0)/SECTIONS.len() as f32;
-        for(i,(label,_))in SECTIONS.iter().enumerate(){button(c,f,TAB_FIRST+i as Id,Rect::new(24.0+i as f32*tw,120.0,tw-4.0,32.0),label,if self.tab==i{Kind::Accent}else{Kind::Quiet});}
-        c.fill(Rect::new(24.0,166.0,w-48.0,350.0),10.0,look::CARD);
+        for(i,(label,_))in SECTIONS.iter().enumerate(){tool_ui::tab(c,f,TAB_FIRST+i as Id,Rect::new(24.0+i as f32*tw,120.0,tw-4.0,32.0),label,self.tab==i);}
+        tool_ui::card(c, Rect::new(24.0,166.0,w-48.0,350.0), 10.0);
         if let Some(s)=self.section(){
             for(i,value)in s.fields.iter().skip(self.page*PAGE).take(PAGE).enumerate(){
                 let y=172.0+i as f32*37.0;let a=Rect::new(32.0,y,w-64.0,36.0);
-                f.item(FIELD_FIRST+i as Id,a);f.tip(format!("{}/{}\n{}",value.group,value.name,value.value));
+                if i > 0 { tool_ui::divider(c,36.0,y-1.0,w-72.0); }
+                let hot=f.item(FIELD_FIRST+i as Id,a);tool_ui::row(c,a,false,hot.hover);f.tip(format!("{}/{}\n{}",value.group,value.name,value.value));
                 let label=readable(&value.name);
                 c.text_fit(&label,Rect::new(36.0,y,w*0.33-42.0,22.0),look::BODY,look::T1,Align::Start);
                 c.text_fit(&context(value,self.tab),Rect::new(36.0,y+20.0,w*0.33-42.0,15.0),Font::new(11.0,400),look::T2,Align::Start);
