@@ -46,12 +46,13 @@
 
 [App coverage and remaining gaps](docs/app-coverage.md) tracks the 21 plugin directories and Settings utilities.
 
-**System Configuration (development branch).** Open `msconfig` through WinRust to review boot entries, timeout, Safe Boot, logging, CPU and memory limits. Startup and Profiles support reviewed changes to eligible applications and third-party services. Use Normal to restore items saved by Profiles. These settings persist across restarts. Keep a working recovery method before changing boot options. The utility never restarts Windows automatically.
+**System Configuration (v0.8.89).** Open `msconfig` through WinRust to review boot entries, timeout, Safe Boot, logging, CPU and memory limits. Startup and Profiles support reviewed changes to eligible applications and third-party services. Use Normal to restore items saved by Profiles. These settings persist across restarts. Keep a working recovery method before changing boot options. The utility never restarts Windows automatically.
 
 **Continuing development?** Read the [handoff and copy-ready prompt in Indonesian](docs/HANDOFF.md) before editing. Check [PR #4](https://github.com/naufalalamsyah453/winrust-refork/pull/4) and start from main after it lands.
 
-| Milestone | Scope as of 22 December 2026 |
+| Milestone | Scope |
 | --- | --- |
+| v0.8.89 | Live transparent window transitions, native boot and startup controls, and app coverage review. |
 | v0.8.88 | Native UAC for administrative tools and safer minimize and restore for transparent windows. |
 | v0.8.87 | Regedit-inspired navigation, panels and title bars for REfork utilities and Explorer dialogs. |
 | v0.8.86 | Fix: **Check now** updates even while automatic updates are off (asks first, then shows the result). |
@@ -99,6 +100,12 @@
 | [v0.8.38](https://github.com/naufalalamsyah453/winrust-refork/releases/tag/v0.8.38) | Administration, interactive DxDiag routing, standard file dialog assistance and multiselect. |
 | [v0.8.37](https://github.com/naufalalamsyah453/winrust-refork/releases/tag/v0.8.37) | Published from [PR #3](https://github.com/naufalalamsyah453/winrust-refork/pull/3). P0 baseline and the P1 features below. |
 | Next | Desktop checks of the COM file picker (events, customization), P3 and wider picker compatibility. Third-party notifications remain deferred. |
+
+### Changes in v0.8.89
+
+- Transparent windows use live DWM thumbnails for taskbar minimize and restore when available. Motion follows the selected icon or center anchor.
+- System Configuration adds boot loader selection, Safe Boot, logging, timeout and resource limits, startup profiles and shortcuts to 13 WinRust tools.
+- Diagnostic profiles cover eligible startup apps and third-party services. Review the [coverage and limitations](docs/app-coverage.md) before applying changes.
 
 ### Changes in v0.8.88
 
