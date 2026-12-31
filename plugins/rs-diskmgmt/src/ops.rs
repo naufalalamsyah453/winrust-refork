@@ -31,10 +31,8 @@ pub trait Storage {
     fn resize(&mut self, at: Key, size: u64) -> Result<(), String>;
     fn delete(&mut self, at: Key) -> Result<(), String>;
     fn create(&mut self, disk: u32, offset: u64, size: u64, letter: char) -> Result<(), String>;
-    /// Puts a file system on the new volume at `letter`.
-    fn format_new(&mut self, letter: char, fs: Fs, label: &str) -> Result<(), String>;
-    /// Windows' own Format dialog for the volume at `letter`: false when it was closed without formatting.
-    fn format_dialog(&mut self, letter: char) -> Result<bool, String>;
+    /// Puts a file system on the volume at `letter`.
+    fn format_volume(&mut self, letter: char, expected: Option<&str>, fs: Fs, label: &str) -> Result<(), String>;
     fn remove_letter(&mut self, at: Key, letter: char) -> Result<(), String>;
     fn add_letter(&mut self, at: Key, letter: char) -> Result<(), String>;
     fn set_label(&mut self, letter: char, label: &str) -> Result<(), String>;
@@ -47,7 +45,7 @@ pub enum Op {
     Create { size: u64, letter: char, fs: Fs, label: String },
     Letter { to: char },
     Label { text: String },
-    Format,
+    Format { fs: Fs, label: String },
 }
 
 impl Op {
@@ -58,7 +56,7 @@ impl Op {
             Op::Create { .. } => Act::Create,
             Op::Letter { .. } => Act::Letter,
             Op::Label { .. } => Act::Label,
-            Op::Format => Act::Format,
+            Op::Format { .. } => Act::Format,
         }
     }
 }
@@ -70,7 +68,7 @@ pub struct Request {
     pub op: Op,
     /// The disk as it was when the dialog opened.
     pub seen: Disk,
-    /// The drive letter typed to confirm (delete, resize).
+    /// The drive letter typed to confirm (delete, resize, format).
     pub typed: String,
     pub admin: bool,
 }
@@ -84,8 +82,6 @@ pub enum Fail {
     Unformatted(String),
     /// The old letter was taken off, the new one could not be given, and neither could the old one again.
     LetterLost(String),
-    /// Windows' Format dialog was closed without formatting.
-    Cancelled,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -144,7 +140,7 @@ pub fn run(s: &mut dyn Storage, r: &Request, step: &mut dyn FnMut(Step)) -> Resu
             step(Step::Working);
             sys(s.create(r.at.disk, off, size, *letter))?;
             step(Step::Formatting);
-            s.format_new(*letter, *fs, label.trim()).map_err(Fail::Unformatted)
+            s.format_volume(*letter, None, *fs, label.trim()).map_err(Fail::Unformatted)
         }
         Op::Letter { to } => {
             rules::check_letter(p, *to, &now).map_err(Fail::Refused)?;
@@ -165,9 +161,11 @@ pub fn run(s: &mut dyn Storage, r: &Request, step: &mut dyn FnMut(Step)) -> Resu
             step(Step::Working);
             sys(s.set_label(letter, text.trim()))
         }
-        Op::Format => {
-            step(Step::Working);
-            if sys(s.format_dialog(letter))? { Ok(()) } else { Err(Fail::Cancelled) }
+        Op::Format { fs, label } => {
+            rules::check_label(label).map_err(Fail::Refused)?;
+            if p.guid.is_empty() { return Err(Fail::Refused(Why::Changed)); }
+            step(Step::Formatting);
+            sys(s.format_volume(letter, Some(&p.guid), *fs, label.trim()))
         }
     }
 }
@@ -184,7 +182,6 @@ pub mod fake {
         pub calls: Vec<String>,
         /// The method names that fail, with the message.
         pub fail: Vec<(&'static str, &'static str)>,
-        pub dialog_formats: bool,
     }
 
     impl Fake {
@@ -216,12 +213,9 @@ pub mod fake {
         fn create(&mut self, disk: u32, offset: u64, size: u64, letter: char) -> Result<(), String> {
             self.did("create", format!("create {disk} {offset} {size} {letter}"))
         }
-        fn format_new(&mut self, letter: char, fs: Fs, label: &str) -> Result<(), String> {
-            self.did("format_new", format!("format_new {letter} {} {label}", fs.name()))
-        }
-        fn format_dialog(&mut self, letter: char) -> Result<bool, String> {
-            self.did("format_dialog", format!("format_dialog {letter}"))?;
-            Ok(self.dialog_formats)
+        fn format_volume(&mut self, letter: char, expected: Option<&str>, fs: Fs, label: &str) -> Result<(), String> {
+            if letter == 'D' { assert_eq!(expected, Some(r"\\?\Volume{D}\")); }
+            self.did("format_volume", format!("format_volume {letter} {} {label}", fs.name()))
         }
         fn remove_letter(&mut self, _at: Key, letter: char) -> Result<(), String> {
             self.did("remove_letter", format!("remove_letter {letter}"))
@@ -304,7 +298,7 @@ mod tests {
 
     #[test]
     fn the_wrong_letter_typed_changes_nothing() {
-        for op in [Op::Delete, Op::Resize { size: 20 * GIB }] {
+        for op in [Op::Delete, Op::Format { fs: Fs::ExFat, label: String::new() }, Op::Resize { size: 20 * GIB }] {
             for typed in ["", "C", "E", "DD"] {
                 let mut s = fake();
                 let d = part(&s.layout, |p| p.letter == Some('D'));
@@ -342,7 +336,7 @@ mod tests {
             (&c, Op::Delete, "C", Why::Windows),
             (&c, Op::Resize { size: 20 * GIB }, "C", Why::Windows),
             (&c, Op::Letter { to: 'M' }, "", Why::Windows),
-            (&c, Op::Format, "", Why::Windows),
+            (&c, Op::Format { fs: Fs::Ntfs, label: String::new() }, "", Why::Windows),
             (&efi, Op::Delete, "", Why::Efi),
             (&efi, Op::Label { text: "x".into() }, "", Why::Efi),
         ] {
@@ -369,10 +363,10 @@ mod tests {
         let op = Op::Create { size: 10 * GIB, letter: 'G', fs: Fs::ExFat, label: " Games ".into() };
         let (r, steps) = now(&mut s, &free, op.clone(), "");
         assert_eq!(r, Ok(()));
-        assert_eq!(s.calls, ["layout".to_owned(), format!("create 0 {} {} G", free.key.offset, 10 * GIB), "format_new G exFAT Games".to_owned()]);
+        assert_eq!(s.calls, ["layout".to_owned(), format!("create 0 {} {} G", free.key.offset, 10 * GIB), "format_volume G exFAT Games".to_owned()]);
         assert_eq!(steps, [Step::Checking, Step::Working, Step::Formatting]);
         let mut s = fake();
-        s.fail = vec![("format_new", "The volume is too big for FAT32.")];
+        s.fail = vec![("format_volume", "The volume is too big for FAT32.")];
         assert_eq!(now(&mut s, &free, op.clone(), "").0, Err(Fail::Unformatted("The volume is too big for FAT32.".into())));
         let mut s = fake();
         s.fail = vec![("create", "Not enough available capacity.")];
@@ -412,11 +406,13 @@ mod tests {
         assert_eq!(go(&mut s, &req(&l, &d, Op::Delete, "D")).0, Ok(()));
         assert_eq!(go(&mut s, &req(&l, &d, Op::Label { text: " Data ".into() }, "")).0, Ok(()));
         assert_eq!(go(&mut s, &req(&l, &d, Op::Label { text: "x".repeat(33) }, "")).0, Err(Fail::Refused(Why::LabelTooLong)));
-        assert_eq!(go(&mut s, &req(&l, &d, Op::Format, "")).0, Err(Fail::Cancelled));
-        s.dialog_formats = true;
-        assert_eq!(go(&mut s, &req(&l, &d, Op::Format, "")).0, Ok(()));
+        let format = || Op::Format { fs: Fs::Ntfs, label: " Data ".into() };
+        for wrong in ["", "C"] {
+            assert_eq!(go(&mut s, &req(&l, &d, format(), wrong)).0, Err(Fail::Refused(Why::WrongLetter)));
+        }
+        assert_eq!(go(&mut s, &req(&l, &d, format(), "D")).0, Ok(()));
         let acts: Vec<&String> = s.calls.iter().filter(|c| *c != "layout").collect();
-        assert_eq!(acts, [&format!("delete {}", d.key.offset), &"set_label D Data".to_owned(), &"format_dialog D".to_owned(), &"format_dialog D".to_owned()]);
+        assert_eq!(acts, [&format!("delete {}", d.key.offset), &"set_label D Data".to_owned(), &"format_volume D NTFS Data".to_owned()]);
         let mut s = fake();
         s.fail = vec![("delete", "The partition is in use.")];
         assert_eq!(go(&mut s, &req(&l, &d, Op::Delete, "D")).0, Err(Fail::System("The partition is in use.".into())));

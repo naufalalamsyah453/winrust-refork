@@ -9,7 +9,9 @@ use winrust_ui::{
 };
 const READY:u32=0x8001;
 const PAGE:usize=8;
-const TABS:[(&str,&str);10]=[
+const EXCLUSIONS:usize=10;
+const REMOVE:usize=11;
+const TABS:[(&str,&str);11]=[
     ("Overview","Check your antivirus, real-time protection and network firewalls."),
     ("Virus & threat protection","Scan your PC and check when Microsoft Defender last updated."),
     ("Protection history","Review recent detections. A past detection does not mean the threat is still active."),
@@ -20,8 +22,9 @@ const TABS:[(&str,&str);10]=[
     ("Device health","Check storage space, battery and Windows services."),
     ("Family options","Review local accounts. Manage family permissions with your Microsoft account."),
     ("Ransomware protection","Check how Defender protects folders from unauthorized changes."),
+    ("Exclusions","Review exclusions reported by Microsoft Defender. Select an entry to restore scanning."),
 ];
-const SOURCES:[&str;10]=[
+const SOURCES:[&str;11]=[
 r#"try {Get-CimInstance -Namespace root/SecurityCenter2 -ClassName AntiVirusProduct | ForEach-Object {row 'Antivirus provider' $_.displayName 'Registered with Windows' ''}}catch{row 'Antivirus providers' 'Unavailable' 'Windows Security Center' ''}
 try {$d=Get-MpComputerStatus;row 'Microsoft Defender' $d.AMRunningMode 'Antivirus mode' '';flag 'Real-time protection' $d.RealTimeProtectionEnabled;flag 'Definitions out of date' $d.DefenderSignaturesOutOfDate;row 'Active threats' (@(Get-MpThreat | Where-Object IsActive).Count) 'Reported by Defender' ''}catch{row 'Defender status' 'Unavailable' 'Check service or policy' ''}
 try {Get-NetFirewallProfile -PolicyStore ActiveStore | ForEach-Object {flag ($_.Name+' firewall') ($_.Enabled -eq 'True')}}catch{row 'Firewall' 'Unavailable' '' ''}"#,
@@ -33,14 +36,23 @@ r#"$s=Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Explorer
 r#"try {$t=Get-Tpm;flag 'Security processor present' $t.TpmPresent;flag 'TPM ready' $t.TpmReady}catch{row 'Security processor' 'Unavailable' 'TPM' ''};try {flag 'Secure Boot' (Confirm-SecureBootUEFI)}catch{row 'Secure Boot' 'Unavailable' 'Check permissions or UEFI' ''};try {$g=Get-CimInstance -Namespace root/Microsoft/Windows/DeviceGuard -ClassName Win32_DeviceGuard;flag 'Memory integrity' ($g.SecurityServicesRunning -contains 2);flag 'Virtualization security' ($g.VirtualizationBasedSecurityStatus -eq 2)}catch{row 'Core isolation' 'Unavailable' '' ''};try {Get-BitLockerVolume | ForEach-Object {row ('BitLocker '+$_.MountPoint) $_.ProtectionStatus $_.VolumeStatus ''}}catch{row 'Drive encryption' 'Unavailable' 'May require administrator' ''}"#,
 r#"Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3' | ForEach-Object {row $_.DeviceID ('{0:N1} GB free' -f ($_.FreeSpace/1GB)) ('{0:N1} GB total' -f ($_.Size/1GB)) ''};Get-CimInstance Win32_Battery | ForEach-Object {row 'Battery' ($_.EstimatedChargeRemaining.ToString()+'%') $_.Status ''};Get-Service WinDefend,wscsvc,SecurityHealthService,wuauserv,W32Time -ErrorAction SilentlyContinue | ForEach-Object {row $_.DisplayName $_.Status $_.StartType ''};$app=Get-AppxPackage '*SecHealthUI*' -ErrorAction SilentlyContinue;if($app){row 'Windows Security app' $app.Status $app.Version ''}else{row 'Windows Security app' 'Not found for this user' '' ''}"#,
 r#"Get-LocalUser | ForEach-Object {$state=if($_.Enabled){'Enabled'}else{'Disabled'};row $_.Name $state $_.PrincipalSource ''}"#,
-r#"$p=Get-MpPreference;row 'Controlled folder access' (mode $p.EnableControlledFolderAccess) 'Microsoft Defender' '';foreach($dir in $p.ControlledFolderAccessProtectedFolders){row 'Extra protected folder' $dir '' ''};foreach($app in $p.ControlledFolderAccessAllowedApplications){row 'Allowed app' $app '' ''}"#
+r#"$p=Get-MpPreference;row 'Controlled folder access' (mode $p.EnableControlledFolderAccess) 'Microsoft Defender' '';foreach($dir in $p.ControlledFolderAccessProtectedFolders){row 'Extra protected folder' $dir '' ''};foreach($app in $p.ControlledFolderAccessAllowedApplications){row 'Allowed app' $app '' ''}"#,
+r#"$p=Get-MpPreference;foreach($kind in 'Path','Extension','Process','IpAddress'){
+    $field='Exclusion'+$kind
+    foreach($value in $p.$field){
+        if([string]::IsNullOrWhiteSpace($value)){continue}
+        if($value -match '[\x00-\x1f\u202a-\u202e\u2066-\u2069]'){throw 'Invalid exclusion'}
+        row $kind $value 'Review' ($kind+'|'+$value)
+    }
+}"#
 ];
 const PRELUDE:&str=r#"function flag($name,$v){$label=if($null -eq $v){'Unknown'}elseif($v){'Yes'}else{'No'};row $name $label '' ''};function mode($v){if($null -eq $v){return 'Unknown'};switch([int]$v){0{'Off'}1{'On'}2{'Audit only'}default{[string]$v}}};"#;
 fn query(tab:usize)->Snapshot{
+    if tab==EXCLUSIONS && !winrust_common::proc::elevated(){return Err("Run as administrator to review Defender exclusions.".into())}
     let bytes=ops::powershell(&format!("{PRELUDE}{}",SOURCES[tab]),"")?;
     ops::parse(&bytes)
 }
-const ACTIONS:[(&str,&str,&str);11]=[
+const ACTIONS:[(&str,&str,&str);12]=[
     ("Quick scan","Scan common places where threats hide.","Start-MpScan -ScanType QuickScan"),
     ("Full scan","Scan the entire PC. This may take several hours.","Start-MpScan -ScanType FullScan"),
     ("Scan folder","Review the selected folder before scanning.","Start-MpScan -ScanType CustomScan -ScanPath $env:WR_KEY"),
@@ -52,7 +64,22 @@ const ACTIONS:[(&str,&str,&str);11]=[
     ("Remove threats","Ask Defender to remove all active threats. This may delete files.","Remove-MpThreat"),
     ("Scan file","Scan this file with Microsoft Defender.","Start-MpScan -ScanType CustomScan -ScanPath $env:WR_KEY"),
     ("Restart & scan","Save your work first. Microsoft Defender Offline will restart this PC.",r#"$b=Get-BitLockerVolume -MountPoint $env:SystemDrive; if(!$b -or [int]$b.ProtectionStatus -ne 0){throw 'Check drive protection'}; $d=Get-MpComputerStatus;if(!$d.AntivirusEnabled -or $d.AMRunningMode -ne 'Normal'){throw 'Defender is not active'};Start-MpWDOScan"#),
+    ("Remove exclusion","Restore Defender scanning for the selected entry?",r#"
+        $pair=$env:WR_KEY.Split([char]'|',2)
+        if($pair.Count -ne 2 -or $pair[0] -notin 'Path','Extension','Process','IpAddress' -or [string]::IsNullOrWhiteSpace($pair[1])){throw 'Invalid selection'}
+        $field='Exclusion'+$pair[0]
+        $value=$pair[1]
+        if(@((Get-MpPreference).$field | Where-Object {$_ -ceq $value}).Count -ne 1){throw 'Selection changed'}
+        $params=@{}; $params[$field]=@($value)
+        Remove-MpPreference @params -ErrorAction Stop
+        if((Get-MpPreference).$field -contains $value){throw 'Policy retained exclusion'}
+    "#),
 ];
+fn review_key(row:&Entry)->Option<String>{
+    let (kind,value)=row[3].split_once('|')?;
+    (matches!(kind,"Path"|"Extension"|"Process"|"IpAddress") && kind==row[0] && value==row[1]
+        && !value.trim().is_empty() && !value.chars().any(char::is_control)).then(||row[3].clone())
+}
 fn actions(tab:usize)->&'static [usize]{match tab{0=>&[0,3,4],1=>&[0,1,9,2,10],2=>&[8],4=>&[5],5=>&[7],9=>&[6],_=>&[]}}
 struct Security{
     tab:usize,page:usize,rows:Vec<Entry>,status:String,rx:Option<Receiver<Snapshot>>,
@@ -62,7 +89,8 @@ impl Security{
     fn load(&mut self,action:Option<usize>,cx:&mut Cx){
         if self.rx.is_some(){return}
         let tab=self.tab;
-        let folder=if matches!(action,Some(2|9)){self.folder.clone()}else{String::new()};
+        if action==Some(REMOVE) && (tab!=EXCLUSIONS || !winrust_common::proc::elevated() || !self.rows.iter().any(|r|review_key(r).as_ref()==Some(&self.folder))){return}
+        let folder=if matches!(action,Some(2|9|REMOVE)){self.folder.clone()}else{String::new()};
         self.confirm=None;self.rows.clear();self.page=0;
         self.status=action.map_or_else(||"Checking this PC…".into(),|i|format!("{} in progress…",ACTIONS[i].0));
         let (tx,rx)=mpsc::channel();self.rx=Some(rx);
@@ -108,7 +136,7 @@ impl App for Security{
 
         if let Some(p)=&mut self.picker {p.draw(c,f,Rect::new(16.0,48.0,w-32.0,h-64.0));return}
         let x=248.0;let width=w-x-24.0;
-        const ICONS: [&str; 10] = [
+        const ICONS: [&str; 11] = [
             "M3 11l9-8 9 8v10h-6v-7H9v7H3z",
             "M12 2L3 6v6q0 6 9 10 9-4 9-10V6zM8 12l3 3 5-6",
             "M3 12a9 9 0 1 0 2-6M3 3v6h6M12 7v5l4 2",
@@ -119,6 +147,7 @@ impl App for Security{
             "M2 12h5l3-8 4 16 3-8h5",
             "M4 8a3 3 0 1 0 6 0 3 3 0 1 0-6 0M1 20q0-6 6-6t6 6M15 5a3 3 0 0 1 0 6M16 14q6 0 6 6",
             "M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3",
+            "M4 6h16M4 12h10M4 18h9M17 15l5 5M22 15l-5 5",
         ];
         tool_ui::sidebar(c, Rect::new(0.0,39.0,232.0,h-39.0));
         for (i,(name,_)) in TABS.iter().enumerate() {
@@ -129,6 +158,12 @@ impl App for Security{
         tool_ui::card(c, Rect::new(x,114.0,width,316.0), 12.0);
         if let Some(i)=self.confirm{
             txt(c,ACTIONS[i].1,x+16.0,180.0,width-32.0);
+            if i==REMOVE {
+                let value=self.folder.replacen('|',"  ·  ",1);
+                let r=Rect::new(x+16.,216.,width-32.,68.);
+                f.item(119,r);f.tip(value.clone());
+                c.text_wrapped(&value,r,look::BODY,look::T1,20.,3);
+            }
             if matches!(i,2|9){
                 f.item(119,Rect::new(x+16.0,226.0,width-32.0,32.0));f.tip(self.folder.clone());
                 txt(c,&self.folder,x+16.0,226.0,width-32.0);
@@ -140,11 +175,19 @@ impl App for Security{
             button(c,f,60,Rect::new(x+16.0,292.0,200.0,35.0),ACTIONS[i].0,Kind::Accent);
             button(c,f,61,Rect::new(x+228.0,292.0,110.0,35.0),"Cancel",Kind::Quiet);
         } else {
-            if self.rows.is_empty(){txt(c,if self.rx.is_some(){"Reading security information…"}else{"No information to display. Check the message below."},x+16.0,185.0,width-32.0);}
+            if self.rows.is_empty(){txt(c,if self.rx.is_some(){"Reading security information…"}else if self.tab==EXCLUSIONS{"No exclusions visible. Check access and policy below."}else{"No information to display. Check the message below."},x+16.0,185.0,width-32.0);}
             for (j,r) in self.rows.iter().skip(self.page*PAGE).take(PAGE).enumerate(){
                 let y=120.0+j as f32*38.0;
                 if j > 0 { tool_ui::divider(c,x+14.0,y-1.0,width-28.0); }
                 let area=Rect::new(x+4.0,y,width-8.0,36.0);
+                if self.tab==EXCLUSIONS{
+                    let hot=f.focusable(200+j as Id,area);f.hand();
+                    tool_ui::row(c,area,hot.focus,hot.hover);f.tip(r[3].clone());
+                    txt(c,&r[0],x+12.,y,88.);
+                    txt(c,&r[1],x+106.,y,width-192.);
+                    txt(c,"Review",x+width-76.,y,72.);
+                    continue
+                }
                 let hot=f.item(200+j as Id,area);
                 tool_ui::row(c,area,false,hot.hover); f.tip(r[..3].join(" · "));
                 txt(c,&r[0],x+14.0,y,width*0.37-20.0);
@@ -169,9 +212,14 @@ impl App for Security{
         if b!=Button::Left{return}
         if let Some(p)=&mut self.picker{if let Some(choice)=p.click(id,b,cx){self.pick(choice,cx)}return}
         if self.rx.is_some(){return}
-        if self.confirm.is_some() && !matches!(id,60|61|20..=29){return}
+        if self.confirm.is_some() && !matches!(id,60|61|20..=30){return}
         match id {
-            20..=29=>{self.tab=(id-20) as usize;self.load(None,cx);}
+            20..=30=>{self.tab=(id-20) as usize;self.load(None,cx);}
+            200..=207 if self.tab==EXCLUSIONS=>{
+                if let Some(key)=self.rows.get(self.page*PAGE+(id-200)as usize).and_then(review_key){
+                    self.folder=key;self.confirm=Some(REMOVE);cx.focus(61);
+                }else{cx.toast("This entry cannot be reviewed safely.",None);}
+            }
             42 if self.tab==1=>self.picker=Some(Picker::folder_with_title(None,"Scan a folder",cx).local_only()),
             49 if self.tab==1=>self.picker=Some(Picker::new(Mode::Open,None,None,cx).local_only()),
             50 if self.tab==1 && !winrust_common::proc::elevated()=>self.status="Reopen as administrator to review the offline scan.".into(),
@@ -194,7 +242,7 @@ impl App for Security{
         if msg!=READY{return}
         let Some(rx)=self.rx.take() else{return};
         match rx.try_recv(){
-            Ok(Ok(rows))=>{self.rows=rows;self.status=if self.rows.is_empty(){"No records returned by Windows.".into()}else{format!("{} results · Microsoft Windows · F5 to refresh",self.rows.len())};}
+            Ok(Ok(rows))=>{self.rows=rows;self.status=if self.tab==EXCLUSIONS{"Only entries visible to this account are shown. Organization policy may hide or lock entries.".into()}else if self.rows.is_empty(){"No records returned by Windows.".into()}else{format!("{} results · Microsoft Windows · F5 to refresh",self.rows.len())};}
             Ok(Err(e))=>self.status=format!("{e} Check administrator access and organization policies."),
             Err(TryRecvError::Empty)=>self.rx=Some(rx),
             Err(_)=>self.status="The security check stopped. Try Refresh.".into(),
@@ -227,6 +275,13 @@ mod tests{
         let all=SOURCES.iter().map(|s|format!("{PRELUDE}{s}")).chain(ACTIONS.iter().map(|a|a.2.to_owned())).collect::<Vec<_>>().join("\n");
         // The source is input to the parser only. No scan, reboot or configuration change in CI.
         ops::powershell(r#"$tokens=$null;$errors=$null;[void][System.Management.Automation.Language.Parser]::ParseInput($env:WR_KEY,[ref]$tokens,[ref]$errors);if($errors.Count){throw 'syntax'}"#,&all).unwrap();
+    }
+    #[test] fn removal_requires_the_complete_reviewed_value(){
+        let mut row:Entry=["Extension".into(),"example".into(),"Review".into(),"Extension|example".into()];
+        assert!(review_key(&row).is_some());
+        row[1]="other".into();assert!(review_key(&row).is_none());
+        row[3]="Unknown|other".into();assert!(review_key(&row).is_none());
+        assert!(ACTIONS[REMOVE].2.contains("Remove-MpPreference"));
     }
     #[test] fn every_security_action_has_a_review_and_a_provider(){
         for tab in 0..TABS.len(){assert!(!SOURCES[tab].is_empty());for &i in actions(tab){assert!(!ACTIONS[i].1.is_empty() && !ACTIONS[i].2.is_empty());}}

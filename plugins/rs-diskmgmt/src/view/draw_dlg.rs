@@ -59,9 +59,11 @@ fn card(d: &mut Dlg, c: &mut Canvas<'_>, f: &mut Frame<'_>, x: f32, y: f32, w: f
     }
     match d.kind {
         DlgKind::Resize => cy = sizes(d, c, f, ix, cy, iw),
-        DlgKind::New => {
-            cy = sizes(d, c, f, ix, cy, iw);
-            cy = letters(d, c, f, ix, cy + 16.0, iw, texts::letter());
+        DlgKind::New | DlgKind::Format => {
+            if d.kind == DlgKind::New {
+                cy = sizes(d, c, f, ix, cy, iw);
+                cy = letters(d, c, f, ix, cy + 16.0, iw, texts::letter());
+            }
             cy = file_systems(d, c, f, ix, cy + 16.0, iw);
             cy += 16.0;
             label_row(c, ix, cy, texts::label());
@@ -75,9 +77,9 @@ fn card(d: &mut Dlg, c: &mut Canvas<'_>, f: &mut Frame<'_>, x: f32, y: f32, w: f
             field::field(c, f, ID_D_TEXT, Rect::new(ix, cy, iw, 32.0), &mut d.text, texts::up_to_32());
             cy += 32.0;
         }
-        DlgKind::Delete | DlgKind::Format => {}
+        DlgKind::Delete => {}
     }
-    if matches!(d.kind, DlgKind::Resize | DlgKind::Delete)
+    if matches!(d.kind, DlgKind::Resize | DlgKind::Delete | DlgKind::Format)
         && d.part.kind == Kind::Volume
         && let Some(l) = d.part.letter
     {
@@ -94,8 +96,6 @@ fn card(d: &mut Dlg, c: &mut Canvas<'_>, f: &mut Frame<'_>, x: f32, y: f32, w: f
     let ok = d.ok_label();
     let kind = if d.danger() {
         Btn::Danger
-    } else if d.quiet() {
-        Btn::Quiet
     } else {
         Btn::Primary
     };

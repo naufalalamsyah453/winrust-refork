@@ -88,13 +88,16 @@ impl Dlg {
             start_gb: gb,
             size: field(&gb.to_string()),
             confirm: TextField::new(),
-            text: field(if kind == DlgKind::Label { part.label.as_str() } else { "" }),
+            text: field(if matches!(kind, DlgKind::Label | DlgKind::Format) { part.label.as_str() } else { "" }),
             letter: None,
             fs: Fs::Ntfs,
             track: (0.0, 0.0),
             letters,
             part,
         };
+        if kind == DlgKind::Format {
+            d.fs = Fs::ALL.into_iter().find(|fs| fs.name().eq_ignore_ascii_case(&d.part.fs)).unwrap_or(Fs::Ntfs);
+        }
         if kind == DlgKind::New {
             d.letter = d.letters.first().copied();
             d.set_bounds(Ok((MIB, d.part.size)));
@@ -155,7 +158,7 @@ impl Dlg {
             DlgKind::Delete => rules::typed_ok(&self.confirm.text, &self.part),
             DlgKind::Letter => self.letter.is_some(),
             DlgKind::Label => rules::check_label(&self.text.text).is_ok(),
-            DlgKind::Format => true,
+            DlgKind::Format => !self.part.guid.is_empty() && rules::typed_ok(&self.confirm.text, &self.part) && rules::check_label(&self.text.text).is_ok(),
             DlgKind::New => self.letter.is_some() && self.bytes().is_some() && rules::check_label(&self.text.text).is_ok(),
         }
     }
@@ -167,7 +170,7 @@ impl Dlg {
             DlgKind::Delete => Op::Delete,
             DlgKind::Letter => Op::Letter { to: self.letter? },
             DlgKind::Label => Op::Label { text: self.text.text.trim().to_owned() },
-            DlgKind::Format => Op::Format,
+            DlgKind::Format => Op::Format { fs: self.fs, label: self.text.text.trim().to_owned() },
             DlgKind::New => Op::Create { size: self.bytes()?, letter: self.letter?, fs: self.fs, label: self.text.text.trim().to_owned() },
         };
         Some(Request { at: self.part.key, op, seen: self.seen.clone(), typed: self.confirm.text.clone(), admin })
@@ -179,7 +182,7 @@ impl Dlg {
             DlgKind::Delete => ID_D_CONFIRM,
             DlgKind::Label | DlgKind::New => ID_D_TEXT,
             DlgKind::Letter => ID_D_LETTER,
-            DlgKind::Format => ID_D_CANCEL,
+            DlgKind::Format => ID_D_CONFIRM,
         }
     }
 
@@ -222,18 +225,14 @@ impl Dlg {
             DlgKind::Delete => texts::act_delete().to_owned(),
             DlgKind::Letter => self.letter.map_or_else(|| texts::act_letter().to_owned(), texts::change_to),
             DlgKind::Label => texts::save().to_owned(),
-            DlgKind::Format => texts::open_windows_dialog().to_owned(),
+            DlgKind::Format => texts::act_format().to_owned(),
             DlgKind::New => texts::create_volume(self.letter.unwrap_or('?')),
         }
     }
 
     /// The main button is red: what it does cannot be undone.
     pub fn danger(&self) -> bool {
-        self.kind == DlgKind::Delete
+        matches!(self.kind, DlgKind::Delete | DlgKind::Format)
     }
 
-    /// The main button is the quiet one (it only opens Windows' dialog).
-    pub fn quiet(&self) -> bool {
-        self.kind == DlgKind::Format
-    }
 }

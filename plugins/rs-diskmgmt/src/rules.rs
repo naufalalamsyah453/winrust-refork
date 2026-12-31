@@ -116,9 +116,9 @@ pub fn check(act: Act, p: &Part, d: &Disk, admin: bool) -> Result<(), Why> {
     }
 }
 
-/// Delete and resize are confirmed by typing the volume's drive letter.
+/// Delete, format and resize are confirmed by typing the volume's drive letter.
 pub fn needs_typed_letter(act: Act) -> bool {
-    matches!(act, Act::Resize | Act::Delete)
+    matches!(act, Act::Resize | Act::Delete | Act::Format)
 }
 
 /// What was typed is the letter of `p` (one letter, any case, spaces round it allowed).

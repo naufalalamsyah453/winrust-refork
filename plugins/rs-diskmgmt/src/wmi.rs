@@ -23,7 +23,7 @@ pub struct Com(bool);
 
 impl Com {
     pub fn init() -> Self {
-        // SAFETY: once per thread; a single-threaded apartment, which Windows' own Format dialog also needs.
+        // SAFETY: once per thread; a single-threaded apartment for WMI.
         Com(unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.is_ok())
     }
 }

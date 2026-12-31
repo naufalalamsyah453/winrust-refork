@@ -209,7 +209,6 @@ pub fn failed(f: &Fail) -> String {
         Fail::System(m) => tf!("Windows не выполнила это: {}", "Windows didn’t do it: {}", ja: "Windows は実行しませんでした: {}", pt: "O Windows não fez isso: {}", zh: "Windows 未执行：{}", m),
         Fail::Unformatted(m) => tf!("Раздел создан, но не отформатирован: {}", "The partition was made but not formatted: {}", ja: "パーティションは作成されましたが、フォーマットされていません: {}", pt: "A partição foi criada, mas não formatada: {}", zh: "分区已创建，但未格式化：{}", m),
         Fail::LetterLost(m) => tf!("Теперь у тома нет буквы ({}). Дайте её через «Изменить букву».", "The volume has no letter now ({}). Give it one with Change letter.", ja: "ボリュームにドライブ文字がなくなりました ({})。[ドライブ文字の変更] で割り当ててください。", pt: "O volume está sem letra agora ({}). Atribua uma em Alterar letra.", zh: "此卷现在没有驱动器号（{}）。请用“更改驱动器号”分配一个。", m),
-        Fail::Cancelled => String::new(),
     }
 }
 
@@ -333,10 +332,7 @@ pub fn format_title(name: &str) -> String {
     tf!("Форматировать {}?", "Format {}?", ja: "{} をフォーマットしますか?", pt: "Formatar {}?", zh: "格式化 {}？", name)
 }
 pub fn format_text(used: &str) -> String {
-    tf!("Форматирование выполняет сама Windows: откроется её окно, где выбираются файловая система и метка. Все файлы на томе ({}) будут стёрты.", "Formatting is done by Windows itself: its own window opens, where you pick the file system and label. Every file on the volume ({}) will be erased.", ja: "フォーマットは Windows 自身が行います。Windows のウィンドウが開き、そこでファイル システムとラベルを選びます。ボリューム上のすべてのファイル ({}) が消去されます。", pt: "A formatação é feita pelo próprio Windows: abre-se a janela dele, onde você escolhe o sistema de arquivos e o rótulo. Todos os arquivos do volume ({}) serão apagados.", zh: "格式化由 Windows 自己完成：将打开它的窗口，在其中选择文件系统和卷标。卷上的所有文件（{}）都将被清除。", used)
-}
-pub fn open_windows_dialog() -> &'static str {
-    t!("Открыть окно Windows", "Open the Windows dialog", ja: "Windows のダイアログを開く", pt: "Abrir a caixa de diálogo do Windows", zh: "打开 Windows 对话框")
+    tf!("Быстрое форматирование удалит все файлы ({}). Отменить нельзя.", "Quick format will erase all files ({}). This cannot be undone.", ja: "クイックフォーマットですべてのファイル（{}）が消去されます。元に戻せません。", pt: "A formatação rápida apaga todos os arquivos ({}). Não é possível desfazer.", zh: "快速格式化将清除所有文件（{}）。无法撤销。", used)
 }
 pub fn new_title() -> &'static str {
     t!("Новый том", "New volume", ja: "新しいボリューム", pt: "Novo volume", zh: "新建卷")
@@ -372,7 +368,7 @@ pub fn doing_label(name: &str) -> String {
     tf!("Меняю метку {}", "Renaming {}", ja: "{} の名前を変更しています", pt: "Renomeando {}", zh: "正在重命名 {}", name)
 }
 pub fn doing_format(name: &str) -> String {
-    tf!("Форматирование {} в окне Windows", "Formatting {} in the Windows dialog", ja: "Windows のダイアログで {} をフォーマットしています", pt: "Formatando {} na caixa de diálogo do Windows", zh: "正在 Windows 对话框中格式化 {}", name)
+    tf!("Форматирование {}", "Formatting {}", ja: "{} をフォーマット中", pt: "Formatando {}", zh: "正在格式化 {}", name)
 }
 pub fn done_resize() -> &'static str {
     t!("Размер изменён", "Volume resized", ja: "サイズを変更しました", pt: "Volume redimensionado", zh: "已调整卷大小")

@@ -38,6 +38,9 @@ impl View {
 
     /// A field of the dialog changed: the size field moves the slider.
     fn edited(&mut self, id: Id) {
+        if id == ID_D_TEXT && let Some(d) = self.dlg.as_mut() && d.kind == DlgKind::Format {
+            d.confirm.set_text("");
+        }
         if id == ID_D_SIZE
             && let Some(d) = self.dlg.as_mut()
         {
@@ -84,7 +87,10 @@ impl View {
                     d.set_gb(hi);
                 }
             }
-            i if (ID_D_FS..ID_D_FS + Fs::ALL.len() as Id).contains(&i) => d.fs = Fs::ALL[(i - ID_D_FS) as usize],
+            i if (ID_D_FS..ID_D_FS + Fs::ALL.len() as Id).contains(&i) => {
+                d.fs = Fs::ALL[(i - ID_D_FS) as usize];
+                d.confirm.set_text("");
+            }
             i if i >= ID_D_LETTER && ((i - ID_D_LETTER) as usize) < d.letters.len() => d.letter = Some(d.letters[(i - ID_D_LETTER) as usize]),
             _ => {}
         }
@@ -137,6 +143,7 @@ impl View {
                 let i = Fs::ALL.iter().position(|x| *x == d.fs).unwrap_or(0) as isize;
                 let j = (i + if vk == VK_LEFT { -1 } else { 1 }).clamp(0, 2) as usize;
                 d.fs = Fs::ALL[j];
+                d.confirm.set_text("");
                 cx.focus(ID_D_FS + j as Id);
             }
             _ => return false,

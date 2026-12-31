@@ -187,7 +187,18 @@ fn edit_var(review:&EnvReview)->Result<(),String>{
     unsafe{SendMessageTimeoutW(HWND_BROADCAST,WM_SETTINGCHANGE,0,env.as_ptr() as isize,SMTO_ABORTIFHUNG,200,&mut result);}
     Ok(())
 }
+const HISTORY:Id=19;
+const HISTORY_DONE:u32=0x8000+73;
+fn recent_points()->Result<Rows,String>{
+    use crate::admin_ops::{powershell,parse};
+    let data=powershell(r#"Get-CimInstance -Namespace root/default -ClassName SystemRestore -ErrorAction Stop |
+        Sort-Object SequenceNumber -Descending | Select-Object -First 3 | ForEach-Object {
+            row ($_.CreationTime.ToString('yyyy-MM-dd HH:mm')) $_.Description $_.SequenceNumber ''
+        }"#,"")?;
+    Ok(parse(&data)?.into_iter().map(|[date,description,id,_]|(date,format!("#{id}  {description}"))).collect())
+}
 struct SystemProps{
+    history:Option<std::sync::mpsc::Receiver<Result<Rows,String>>>,
     tab:usize,rows:Rows,env:bool,system:bool,vars:Vec<Var>,page:usize,name:TextField,value:TextField,rename:TextField,expand:bool,env_review:Option<EnvReview>,restoring:bool,
 }
 impl SystemProps{
@@ -196,14 +207,14 @@ impl SystemProps{
         p.rename.set_text(&computer());if key=="environment"{p.switch_env(true);}else{p.refresh();}p
     }
     fn unloaded(tab:usize)->Self{
-        Self{tab,rows:Vec::new(),env:false,system:false,vars:Vec::new(),page:0,name:TextField::default(),value:TextField::default(),rename:TextField::default(),expand:false,env_review:None,restoring:false}
+        Self{history:None,tab,rows:Vec::new(),env:false,system:false,vars:Vec::new(),page:0,name:TextField::default(),value:TextField::default(),rename:TextField::default(),expand:false,env_review:None,restoring:false}
     }
     fn refresh(&mut self){
         self.rows=match self.tab{
             0=>{let a=crate::sysx::about_info();vec![row("Computer name",computer()),row("Membership",membership()),row("Pending name",a.pc_pending.unwrap_or("No pending rename".into())),row("Windows edition",text(NT,"ProductName")),row("Version",text(NT,"DisplayVersion")),row("OS build",a.build),row("System type",a.sys_type)]},
             1=>{let a=crate::sysx::about_info();vec![row("Processor",a.cpu),row("Installed memory",a.ram),row("System type",a.sys_type),row("Graphics adapters",a.gpus.join(", ")),row("WinRust version",a.winrust)]},
             2=>vec![row("Visual effects mode",match reg::get_dword(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\VisualEffects","VisualFXSetting"){Some(1)=>"Best appearance",Some(2)=>"Best performance",Some(3)=>"Custom",_=>"Windows chooses / not configured"}),row("Paging files",multi(MM,"PagingFiles")),row("Processor scheduling (raw)",dword(r"HKLM\SYSTEM\CurrentControlSet\Control\PriorityControl","Win32PrioritySeparation")),row("Crash dump setting (raw)",dword(r"HKLM\SYSTEM\CurrentControlSet\Control\CrashControl","CrashDumpEnabled")),row("User profile",std::env::var("USERPROFILE").unwrap_or_default()),row("Environment","Edit user or system variables below.")],
-            3=>vec![row("System drive",std::env::var("SystemDrive").unwrap_or_default()),row("System Restore policy",restriction(reg::get_dword(r"HKLM\SOFTWARE\Policies\Microsoft\Windows NT\SystemRestore","DisableSR"))),row("Protection settings policy",restriction(reg::get_dword(r"HKLM\SOFTWARE\Policies\Microsoft\Windows NT\SystemRestore","DisableConfig"))),row("Restore interval (min)",dword(r"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\SystemRestore","SystemRestorePointCreationFrequency")),row("Volume protection","Not checked; restore points not listed.")],
+            3=>vec![row("System drive",std::env::var("SystemDrive").unwrap_or_default()),row("System Restore policy",restriction(reg::get_dword(r"HKLM\SOFTWARE\Policies\Microsoft\Windows NT\SystemRestore","DisableSR"))),row("Protection settings policy",restriction(reg::get_dword(r"HKLM\SOFTWARE\Policies\Microsoft\Windows NT\SystemRestore","DisableConfig"))),row("Restore interval (min)",dword(r"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\SystemRestore","SystemRestorePointCreationFrequency")),row("Recent restore points","Select Recent points to check the latest three.")],
             _=>vec![row("Allow Remote Desktop",flag(TS,"fDenyTSConnections",0)),row("Sign-in before session (NLA)",flag(&format!(r"{TS}\WinStations\RDP-Tcp"),"UserAuthentication",1)),row("RDP port",dword(&format!(r"{TS}\WinStations\RDP-Tcp"),"PortNumber")),row("Allow Remote Assistance",flag(&format!(r"{TS}\Remote Assistance"),"fAllowToGetHelp",1)),row("Windows edition",text(NT,"ProductName")),row("Note","These registry settings do not prove firewall reachability or edition support.")],
         };
         if self.env{self.vars=vars(self.system);self.page=self.page.min(self.vars.len().div_ceil(PAGE).max(1)-1)}
@@ -284,7 +295,13 @@ impl App for SystemProps{
             }
             1=>{button(c,f,ACTION,Rect::new(20.0,412.0,140.0,29.0),"Device Manager",Kind::Accent);}
             2=>{button(c,f,ENV,Rect::new(20.0,412.0,174.0,29.0),"Environment variables",Kind::Accent);}
-            3=>{if !self.restoring{button(c,f,ACTION,Rect::new(20.0,412.0,166.0,29.0),"Create restore point",Kind::Accent);if !winrust_common::proc::elevated(){c.text_fit("Administrator access is required.",Rect::new(218.0,412.0,w-238.0,29.0),Font::new(12.0,400),look::T2,Align::Start);}}else{c.text_fit("Requesting restore point…",Rect::new(20.0,412.0,w-40.0,29.0),look::BODY,look::T2,Align::Start);}}
+            3=>{
+                if !self.restoring && self.history.is_none() && winrust_common::proc::elevated(){
+                    button(c,f,HISTORY,Rect::new(196.,412.,156.,29.),"Recent points",Kind::Quiet);
+                }
+                if self.history.is_some(){
+                    c.text_fit("Reading restore points…",Rect::new(20.,412.,w-40.,29.),look::BODY,look::T2,Align::Start);
+                }else if !self.restoring{button(c,f,ACTION,Rect::new(20.0,412.0,166.0,29.0),"Create restore point",Kind::Accent);if !winrust_common::proc::elevated(){c.text_fit("Administrator access is required.",Rect::new(218.0,412.0,w-238.0,29.0),Font::new(12.0,400),look::T2,Align::Start);}}else{c.text_fit("Requesting restore point…",Rect::new(20.0,412.0,w-40.0,29.0),look::BODY,look::T2,Align::Start);}}
             _=>{c.text_fit("Remote settings shown here are read-only.",Rect::new(20.0,412.0,w-40.0,29.0),look::BODY,look::T2,Align::Start);}
         }
         button(c,f,COPY,Rect::new(20.0,h-48.0,110.0,28.0),"Copy details",Kind::Quiet);
@@ -316,10 +333,18 @@ impl App for SystemProps{
                 else{match crate::sysx::rename_pc(self.rename.text.trim()){Ok(())=>{self.refresh();cx.toast("Name saved. Restart Windows to apply.",None)},Err(e)=>cx.toast(e,None)}}
             }
             ACTION if self.tab==1=>{if !start_plugin("rs-devices",&[]){cx.toast("WinRust Device Manager is not installed or could not start.",None)}}
-            ACTION if self.tab==3&&!self.restoring=>{
+            HISTORY if self.tab==3 && !self.restoring && self.history.is_none() && winrust_common::proc::elevated()=>{
+                let (tx,rx)=std::sync::mpsc::channel();
+                self.history=Some(rx);
+                let hwnd=cx.hwnd();
+                std::thread::spawn(move||{
+                    if tx.send(recent_points()).is_ok(){winrust_ui::window::post(hwnd,HISTORY_DONE,0,0);}
+                });
+            }
+            ACTION if self.tab==3&&!self.restoring && self.history.is_none()=>{
                 if !winrust_common::proc::elevated(){cx.toast("Run as administrator to request a restore point.",None)}
                 else{
-                    self.restoring=true;let h=cx.hwnd();
+                    self.refresh();self.restoring=true;let h=cx.hwnd();
                     std::thread::spawn(move||{let p=Box::into_raw(Box::new(create_restore()));let ok=unsafe{windows_sys::Win32::UI::WindowsAndMessaging::PostMessageW(h as *mut _,RESTORE_DONE,p as usize,0)};if ok==0{drop(unsafe{Box::from_raw(p)});}});
                 }
             }
@@ -360,7 +385,20 @@ impl App for SystemProps{
         if let Some(t)=t{let e=field::key(t,cx,vk,mods,now_ms());if e==Ev::Enter&&self.env{cx.focus(SAVE)}cx.invalidate();e.used()}else{false}
     }
     fn text(&mut self,s:&str,cx:&mut Cx){if self.env_review.is_some(){return}let t=match cx.focus{Some(NAME) if self.env=>Some(&mut self.name),Some(NAME) if self.tab==0=>Some(&mut self.rename),Some(VALUE) if self.env=>Some(&mut self.value),_=>None};if let Some(t)=t{field::text(t,s,now_ms());cx.invalidate();}}
-    fn message(&mut self,msg:u32,wp:usize,_:isize,cx:&mut Cx){if msg==RESTORE_DONE{self.restoring=false;let r=unsafe{*Box::from_raw(wp as *mut Result<String,String>)};cx.toast(match r{Ok(s)|Err(s)=>s},None);cx.invalidate();}}
+    fn message(&mut self,msg:u32,wp:usize,_:isize,cx:&mut Cx){if msg==HISTORY_DONE{
+            let Some(rx)=&self.history else{return};
+            let Ok(result)=rx.try_recv() else{return};
+            self.history=None;
+            if self.tab==3 && !self.env{
+                self.rows.truncate(4);
+                match result{
+                    Ok(points) if points.is_empty()=>self.rows.push(row("Recent restore points","No restore points returned.")),
+                    Ok(points)=>self.rows.extend(points),
+                    Err(e)=>self.rows.push(row("History unavailable",e)),
+                }
+            }
+            cx.invalidate();
+        }else if msg==RESTORE_DONE{self.restoring=false;let r=unsafe{*Box::from_raw(wp as *mut Result<String,String>)};cx.toast(match r{Ok(s)|Err(s)=>s},None);cx.invalidate();}}
 }
 pub fn run(key:&str){let code=run_window(Box::new(SystemProps::new(key)),Options{class:"WinRustSystemProperties",size:(680.0,570.0),icon:1,place_file:None});quit(code as u32);}
 #[cfg(test)]mod tests{use super::*;#[test]fn env_names_validated(){assert!(valid_var("JAVA_HOME"));assert!(!valid_var(""));assert!(!valid_var("A=B"));assert!(!valid_var("a\\b"));}}

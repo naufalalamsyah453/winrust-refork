@@ -215,7 +215,7 @@ impl View {
             Op::Create { letter, .. } => texts::doing_create(*letter),
             Op::Letter { .. } => texts::doing_letter(&name),
             Op::Label { .. } => texts::doing_label(&name),
-            Op::Format => texts::doing_format(&name),
+            Op::Format { .. } => texts::doing_format(&name),
         };
         self.op = Some(Running { text, pct: Step::Checking.percent(), at: req.at, op: req.op.clone() });
         self.dlg = None;
@@ -307,7 +307,7 @@ impl View {
                     if let Op::Letter { .. } = op.op { texts::done_letter(*letter) } else { texts::done_create().to_owned() }
                 }
                 Op::Label { .. } => texts::done_label().to_owned(),
-                Op::Format => texts::done_format().to_owned(),
+                Op::Format { .. } => texts::done_format().to_owned(),
             },
             Err(f) => texts::failed(f),
         };

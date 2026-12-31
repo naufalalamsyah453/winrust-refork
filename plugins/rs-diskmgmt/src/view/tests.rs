@@ -84,6 +84,20 @@ fn delete_and_resize_ask_for_the_letter_before_their_button_works() {
 }
 
 #[test]
+fn format_requires_a_mounted_target_valid_label_and_confirmation() {
+    let mut v = make("format");
+    let d = v.dlg.as_mut().unwrap();
+    assert!(d.danger() && !d.ok_enabled());
+    d.confirm.set_text(&d.part.letter.unwrap().to_string());
+    assert!(d.ok_enabled());
+    d.text.set_text(&"x".repeat(33));
+    assert!(!d.ok_enabled());
+    d.text.set_text("Data");
+    d.part.guid.clear();
+    assert!(!d.ok_enabled());
+}
+
+#[test]
 fn the_slider_stays_between_what_windows_answered() {
     let mut v = make("resize");
     let d = v.dlg.as_mut().unwrap();

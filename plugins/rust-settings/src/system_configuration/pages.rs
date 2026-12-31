@@ -11,7 +11,7 @@ const APPLY:Id=340;
 const WIDTH:usize=10;
 const TIMEOUT_REVIEW:Id=360;
 const PRESET:Id=380;
-const TOOLS_LIST:[(&str,&str,&[&str]);13]=[
+const TOOLS_LIST:[(&str,&str,&[&str]);18]=[
     ("System properties","",&["--system-properties"]),
     ("DirectX diagnostics","",&["--directx-diagnostics"]),
     ("Windows security","",&["--security"]),
@@ -25,6 +25,11 @@ const TOOLS_LIST:[(&str,&str,&[&str]);13]=[
     ("Resource monitor","",&["--administration","2"]),
     ("Performance monitor","",&["--administration","3"]),
     ("Computer management","",&["--administration","4"]),
+    ("Firewall rules","",&["--administration","5"]),
+    ("Credential manager","",&["--administration","6"]),
+    ("System protection","",&["--system-properties","protection"]),
+    ("Environment variables","",&["--system-properties","environment"]),
+    ("Defender exclusions","",&["--security","10"]),
 ];
 
 fn launch(index:usize)->bool{
