@@ -48,6 +48,7 @@
 
 | Milestone | Scope as of 22 December 2026 |
 | --- | --- |
+| v0.8.88 | Native UAC for administrative tools and safer minimize and restore for transparent windows. |
 | v0.8.87 | Regedit-inspired navigation, panels and title bars for REfork utilities and Explorer dialogs. |
 | v0.8.86 | Fix: **Check now** updates even while automatic updates are off (asks first, then shows the result). |
 | v0.8.85 | Fix: the application's own Open/Save dialog no longer stays next to the WinRust picker. |
@@ -94,6 +95,12 @@
 | [v0.8.38](https://github.com/naufalalamsyah453/winrust-refork/releases/tag/v0.8.38) | Administration, interactive DxDiag routing, standard file dialog assistance and multiselect. |
 | [v0.8.37](https://github.com/naufalalamsyah453/winrust-refork/releases/tag/v0.8.37) | Published from [PR #3](https://github.com/naufalalamsyah453/winrust-refork/pull/3). P0 baseline and the P1 features below. |
 | Next | Desktop checks of the COM file picker (events, customization), P3 and wider picker compatibility. Third-party notifications remain deferred. |
+
+### Changes in v0.8.88
+
+- Registry Editor, Task Manager, Device Manager, Event Viewer, Disk Management, System Configuration and disk tools now request administrator rights through Windows UAC when needed. Cancelling elevation stops startup. Debloat and Purge request elevation for changes.
+- Task Manager no longer uses a scheduled task to elevate silently. Topbar starts with normal user rights, which can limit interaction with elevated windows. Sign out and back in after installing to restart the bar. Rust Explorer is unchanged.
+- Transparent and layered windows skip the custom minimize and restore snapshot to avoid black areas during the transition.
 
 ### Changes in v0.8.87
 

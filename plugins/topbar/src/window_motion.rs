@@ -148,6 +148,28 @@ fn usable_pixels(pixels:&[u32],w:usize,h:usize)->bool{
     }}
     visible>=3
 }
+/// The snapshot renderer cannot reconstruct per-pixel alpha, a colour key,
+/// or the backdrop of a transparent composition surface from a screen DC.
+/// WinRust's own client frames use no redirection even for opaque content.
+fn needs_native_composition(ex: u32, client_frame: bool) -> bool {
+    ex & (WS_EX_LAYERED | WS_EX_TRANSPARENT) != 0
+        || (!client_frame && ex & WS_EX_NOREDIRECTIONBITMAP != 0)
+}
+
+/// Some overlays expose no special styles. PrintWindow may draw just a
+/// floating toolbar on an otherwise empty DIB. Never force those holes opaque.
+fn sparse_snapshot(pixels: &[u32], w: usize, h: usize) -> bool {
+    if w < 32 || h < 32 || w.checked_mul(h) != Some(pixels.len()) { return true; }
+    let mut black = 0;
+    for y in 0..16 {
+        for x in 0..16 {
+            let p = pixels[((2*y+1)*h/32)*w + (2*x+1)*w/32];
+            if p & 0x00ff_ffff == 0 { black += 1; }
+        }
+    }
+    black >= 128
+}
+
 /// Screen captures have undefined alpha. Make window content explicitly
 /// opaque; trim only the custom rounded corners (not the whole host).
 fn normalize_pixels(pixels:&mut[u32],w:usize,h:usize,radius:usize){
@@ -305,6 +327,10 @@ unsafe fn capture(w:HWND)->Option<Picture>{
     let touches_side=(rect.left-work.left).abs()<=2||(rect.right-work.right).abs()<=2;
     let round=own_client&&IsZoomed(w)==0&&!(fills_height&&touches_side)&&contains(rect,orig);
     let radius=if round{let dpi=windows_sys::Win32::UI::HiDpi::GetDpiForWindow(w);(16.0*dpi.max(96) as f32/96.0).round()as usize}else{0};
+    if sparse_snapshot(&pixels, wd as usize, ht as usize) {
+        note("native fallback: snapshot dominated by black or empty pixels");
+        return None;
+    }
     normalize_pixels(&mut pixels,wd as usize,ht as usize,radius);
     let surface=dc.CreateSurface(wd as u32,ht as u32,DXGI_FORMAT_B8G8R8A8_UNORM,DXGI_ALPHA_MODE_PREMULTIPLIED).ok()?;
     if !upload_pixels(wd,ht,&pixels,&ctx,&surface){note("capture: DComp texture upload failed");return None}
@@ -397,12 +423,21 @@ pub unsafe fn begin(w:HWND,anchor:Option<(i32,i32)>,restore:bool)->bool{
         CACHE.with_borrow_mut(|c|c.clear());return false
     }
     let mut pid=0;let tid=GetWindowThreadProcessId(w,&mut pid);if pid==0||tid==0{return false}
+    // A fresh minimize invalidates the old frame even if capture fails.
+    // Recheck styles on restore: an app can toggle transparency while hidden.
+    if !restore { forget(w); }
+    let ex = GetWindowLongW(w, GWL_EXSTYLE) as u32;
+    let client = !GetPropW(w, wide("WinRust.ClientFrame").as_ptr()).is_null();
+    if needs_native_composition(ex, client) {
+        if restore { forget(w); }
+        note("native fallback: preserve window transparency");
+        return false;
+    }
     let picture=if restore{
         CACHE.with_borrow_mut(|c|{let i=c.iter().position(|p|p.target==w as isize&&p.pid==pid&&p.tid==tid)?;Some(c.remove(i)?.picture)})
     }else{
         let p=capture(w);
         if let Some(pic)=&p{CACHE.with_borrow_mut(|c|{
-            c.retain(|p|p.target!=w as isize);
             c.push_back(Preview{target:w as isize,pid,tid,picture:pic.clone()});
             while c.len()>4||c.iter().map(|p|p.picture.bytes()).sum::<u64>()>CACHE_LIMIT{c.pop_front();}
         });}p
@@ -457,6 +492,29 @@ pub unsafe fn handoff_tick(bar:HWND){
 #[cfg(test)]
 mod tests{
     use super::*;
+    #[test]
+    fn transparent_windows_never_use_an_opaque_overlay() {
+        for ex in [WS_EX_TRANSPARENT, WS_EX_LAYERED, WS_EX_LAYERED | WS_EX_TOPMOST] {
+            assert!(needs_native_composition(ex, false));
+            assert!(needs_native_composition(ex, true));
+        }
+        assert!(needs_native_composition(WS_EX_NOREDIRECTIONBITMAP, false));
+        assert!(!needs_native_composition(WS_EX_NOREDIRECTIONBITMAP, true));
+        assert!(!needs_native_composition(WS_EX_TOPMOST, false));
+    }
+
+    #[test]
+    fn floating_toolbar_on_black_is_not_a_valid_transition_frame() {
+        for background in [0, 0xff000000] {
+            let mut pixels = vec![background; 96*64];
+            pixels[..96*12].fill(0xff8899aa);
+            assert!(usable_pixels(&pixels, 96, 64));
+            assert!(sparse_snapshot(&pixels, 96, 64));
+            pixels.fill(0x0016171c);
+            assert!(!sparse_snapshot(&pixels, 96, 64));
+        }
+    }
+
     #[test]fn rejects_black_capture_and_preserves_window_alpha(){
         let mut p=vec![0u32;64*64];
         assert!(!usable_pixels(&p,64,64));
