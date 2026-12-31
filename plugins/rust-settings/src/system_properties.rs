@@ -1,5 +1,6 @@
 //! System Properties, using the same Rust/Direct2D host as Settings.
 //! Native system queries and explicit, permission-checked settings changes.
+use winrust_ui::widgets::tool as tool_ui;
 use std::path::PathBuf;
 use winrust_common::{reg,wide};
 use winrust_ui::{anim::now_ms,core::App,frame::{Button,Cx,Frame,Id,Mods},gfx::{Align,Canvas,Font,Rect},widgets::{button::{button,Kind},field,field_model::{Ev,TextField},look,overlay::Dialog},window::{Options,run as run_window,quit}};
@@ -230,13 +231,13 @@ impl SystemProps{
         button(c,f,BACK,Rect::new(20.0,60.0,88.0,32.0),"Back",Kind::Quiet);
         c.text_fit("Environment variables",Rect::new(120.0,52.0,w-140.0,28.0),Font::new(20.0,600),look::T1,Align::Start);
         c.text_fit(if self.system{"Applies to all users; administrator access required."}else{"Applies to the account running this window."},Rect::new(120.0,80.0,w-140.0,20.0),Font::new(12.0,400),look::T2,Align::Start);
-        button(c,f,USER,Rect::new(20.0,102.0,150.0,32.0),"Current user",if !self.system{Kind::Accent}else{Kind::Quiet});
-        button(c,f,SYSTEM,Rect::new(178.0,102.0,150.0,32.0),"All users",if self.system{Kind::Accent}else{Kind::Quiet});
+        tool_ui::tab(c,f,USER,Rect::new(20.0,102.0,150.0,32.0),"Current user",!self.system);
+        tool_ui::tab(c,f,SYSTEM,Rect::new(178.0,102.0,150.0,32.0),"All users",self.system);
         if self.system&&!winrust_common::proc::elevated(){button(c,f,ADMIN,Rect::new(w-166.0,102.0,146.0,32.0),"Run as admin",Kind::Quiet);}
-        c.fill(Rect::new(16.0,148.0,w-32.0,196.0),12.0,look::CARD);
+        tool_ui::card(c, Rect::new(16.0,148.0,w-32.0,196.0), 12.0);
         for(i,v)in self.vars.iter().skip(self.page*PAGE).take(PAGE).enumerate(){
             let r=Rect::new(20.0,152.0+i as f32*38.0,w-40.0,35.0);let hot=f.focusable(FIRST+i as Id,r);f.hand();
-            c.fill(r,6.0,look::T1.alpha(if self.name.text.eq_ignore_ascii_case(&v.name){0.12}else{0.04*hot.hover}));
+            tool_ui::row(c,r,self.name.text.eq_ignore_ascii_case(&v.name),hot.hover);
             c.text_fit(&v.name,Rect::new(28.0,r.y,w*0.29,r.h),look::BODY,look::T1,Align::Start);
             c.text_fit(&v.value,Rect::new(w*0.34,r.y,w*0.63-20.0,r.h),look::BODY,look::T2,Align::Start);
         }
@@ -262,17 +263,16 @@ impl App for SystemProps{
     fn caption_height(&self)->f32{0.0}
     fn close(&mut self,cx:&mut Cx)->bool{if self.restoring{cx.toast("Wait for the restore-point request to finish.",None);false}else{true}}
     fn draw(&mut self,c:&mut Canvas<'_>,f:&mut Frame<'_>){
-        let(w,h)=f.size;c.fill(Rect::new(0.0,0.0,w,h),0.0,look::WELL);
-        let head=Rect::new(0.0,0.0,w,46.0);c.fill(head,0.0,look::MENU_SOLID);
-        c.text_fit("System Properties",Rect::new(20.0,0.0,w-40.0,46.0),look::BODY,look::T1,Align::Start);
+        let(w,h)=f.size;tool_ui::window(c, f, tool_ui::Tool::Properties, &self.title(), 46.0, false);
         if self.env{self.paint_env(c,f,w,h);return}
         c.text_fit(TABS[self.tab],Rect::new(20.0,48.0,w-40.0,28.0),Font::new(22.0,600),look::T1,Align::Start);
         c.text_fit(TAB_HELP[self.tab],Rect::new(20.0,76.0,w-40.0,21.0),look::BODY,look::T2,Align::Start);
         let tw=(w-40.0)/5.0;
-        for(i,n)in NAV.iter().enumerate(){button(c,f,TAB+i as Id,Rect::new(20.0+i as f32*tw,98.0,tw-4.0,34.0),n,if self.tab==i{Kind::Accent}else{Kind::Quiet});}
-        c.fill(Rect::new(16.0,144.0,w-32.0,292.0),12.0,look::CARD);
+        for(i,n)in NAV.iter().enumerate(){tool_ui::tab(c,f,TAB+i as Id,Rect::new(20.0+i as f32*tw,98.0,tw-4.0,34.0),n,self.tab==i);}
+        tool_ui::card(c, Rect::new(16.0,144.0,w-32.0,292.0), 12.0);
         for(i,(k,v))in self.rows.iter().enumerate(){
             let y=152.0+i as f32*39.0;let kw=(w*0.35).min(218.0);
+            if i > 0 { tool_ui::divider(c,28.0,y-1.0,w-56.0); }
             c.text_fit(k,Rect::new(28.0,y,kw-8.0,36.0),look::BODY,look::T2,Align::Start);
             c.text_fit(v,Rect::new(28.0+kw,y,w-56.0-kw,36.0),look::BODY,look::T1,Align::Start);
         }

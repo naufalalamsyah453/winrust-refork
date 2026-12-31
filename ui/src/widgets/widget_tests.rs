@@ -504,3 +504,32 @@ fn a_list_scrolled_through_keeps_no_trace_of_the_rows_it_passed() {
     assert!(most < 700, "{most} transitions were kept while 400 screens of rows went by");
     assert!(r.core.hits().all().len() < 60);
 }
+
+#[test]
+fn refork_tools_keep_navigation_and_caption_targets_at_multiple_scales() {
+    use super::tool::{self, Tool};
+    struct Utility;
+    impl App for Utility {
+        fn title(&self) -> String { "Utility".into() }
+        fn draw(&mut self, c: &mut Canvas<'_>, f: &mut Frame<'_>) {
+            tool::window(c, f, Tool::Security, "WinRust Security", 38.0, true);
+            tool::sidebar(c, Rect::new(0.0,39.0,232.0,461.0));
+            tool::nav(c, f, 20, Rect::new(8.0,61.0,216.0,36.0), "M4 12l5 5 11-11", "Overview", true);
+            tool::tab(c, f, 21, Rect::new(248.0,61.0,112.0,36.0), "System", true);
+            tool::card(c, Rect::new(248.0,110.0,510.0,260.0), 10.0);
+        }
+    }
+    // SAFETY: initialize COM for the test's drawing surface.
+    unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok().ok() };
+    for scale in [1.0, 1.5, 2.0] {
+        let mut core = Core::new(Box::new(Utility), (800.0,500.0), scale, 0);
+        let mut gfx = Gfx::new(scale).expect("direct2d");
+        let mut surface = Surface::new();
+        gfx.paint(&mut surface, (800.0*scale) as i32, (500.0*scale) as i32, |c| core.draw(c, 1000)).expect("utility frame");
+        let nav = core.hits().get(20).unwrap().r;
+        let tab = core.hits().get(21).unwrap().r;
+        assert!(nav.x + nav.w < tab.x);
+        assert_eq!(nav.cy(), tab.cy());
+        assert!(core.hits().get(crate::frame::WIN_CLOSE).is_some());
+    }
+}

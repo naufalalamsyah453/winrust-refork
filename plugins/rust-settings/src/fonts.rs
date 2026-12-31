@@ -1,6 +1,7 @@
 //! The Font viewer: every installed family, set in itself at several sizes. It only reads; no font is installed or removed here.
+use winrust_ui::widgets::tool as tool_ui;
 use winrust_ui::{core::App, frame::{Button, Cx, Frame, Id, Mods}, gfx::{family_name, Align, Canvas, Font, Rect},
-    widgets::{caption, look, button::{button, Kind}}, window::{Options, quit, run as run_window}};
+    widgets::{ look, button::{button, Kind}}, window::{Options, quit, run as run_window}};
 
 const ROWS: usize = 16;
 const ROW_FIRST: Id = 100;
@@ -81,24 +82,19 @@ impl App for Fonts {
     fn min_size(&self) -> (f32, f32) { (860.0, 600.0) }
     fn draw(&mut self, c: &mut Canvas<'_>, f: &mut Frame<'_>) {
         let (w, h) = f.size;
-        c.fill(Rect::new(0.0, 0.0, w, h), 0.0, look::WELL);
-        let cap = Rect::new(0.0, 0.0, w, 38.0);
-        c.fill(cap, 0.0, look::MENU_SOLID);
-        let right = caption::window_buttons(c, f, cap);
-        c.text_fit("WinRust Font viewer", Rect::new(16.0, 0.0, right - 30.0, 38.0), look::BODY, look::T1, Align::Start);
+        tool_ui::window(c, f, tool_ui::Tool::Fonts, &self.title(), 38.0, true);
         let names = self.shown();
         let list = Rect::new(20.0, 96.0, 300.0, h - 150.0);
-        c.fill(Rect::new(20.0, 52.0, 300.0, 34.0), 8.0, look::CARD);
+        tool_ui::card(c, Rect::new(20.0, 52.0, 300.0, 34.0), 8.0);
         let q = if self.query.is_empty() { "Type to filter families".to_owned() } else { self.query.clone() };
         c.text_fit(&q, Rect::new(32.0, 52.0, 280.0, 34.0), look::BODY, if self.query.is_empty() { look::T3 } else { look::T1 }, Align::Start);
-        c.fill(list, 9.0, look::CARD);
+        tool_ui::card(c, list, 9.0);
         let rh = list.h / ROWS as f32;
         for (i, name) in names.iter().enumerate().skip(self.page * ROWS).take(ROWS) {
             let r = Rect::new(list.x, list.y + (i - self.page * ROWS) as f32 * rh, list.w, rh);
             let hot = f.focusable(ROW_FIRST + (i - self.page * ROWS) as Id, r);
             f.hand();
-            if i == self.sel { c.fill(r, 6.0, look::accent().alpha(0.18)); }
-            c.fill(r, 6.0, look::T1.alpha(0.06 * hot.hover));
+            tool_ui::row(c, r.inset(2.0), i == self.sel, hot.hover);
             c.text_fit(name, Rect::new(r.x + 12.0, r.y, r.w - 24.0, r.h), look::BODY, look::T1, Align::Start);
         }
         let foot = Rect::new(20.0, h - 48.0, 300.0, 32.0);
@@ -121,7 +117,7 @@ impl App for Fonts {
         button(c, f, BOLD, Rect::new(w - 180.0, 52.0, 64.0, 32.0), "Bold", if self.bold { Kind::Accent } else { Kind::Quiet });
         button(c, f, COPY, Rect::new(w - 108.0, 52.0, 88.0, 32.0), "Copy name", Kind::Quiet);
         let card = Rect::new(x, 96.0, pw, h - 150.0);
-        c.fill(card, 9.0, look::CARD);
+        tool_ui::card(c, card, 9.0);
         let mut y = card.y + 14.0;
         c.text_fit(SAMPLE, Rect::new(card.x + 18.0, y, card.w - 36.0, self.size * 1.6), Font::new(self.size, weight).family(fam), look::T1, Align::Start);
         y += self.size * 1.6 + 12.0;

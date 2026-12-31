@@ -1,4 +1,5 @@
 //! WinRust filesystem Properties: no Explorer property sheet or shell UI.
+use winrust_ui::widgets::tool as tool_ui;
 use std::{path::{Path, PathBuf}, os::windows::{fs::MetadataExt, io::AsRawHandle}};
 use winrust_common::{reg, wide_os};
 use winrust_ui::{core::App, frame::{Button,Cx,Frame,Id,Mods}, gfx::{Align,Canvas,Font,Rect}, widgets::{button::{button,Kind},field,field_model::{Ev,TextField},look}, window::{Options,run as run_window,quit}};
@@ -979,7 +980,7 @@ impl App for Props{
                     *page=(*page).min(share.pages()-1);
                     for (i,rule) in share.rules().iter().skip(*page*2).take(2).enumerate(){
                         let y=169.0+i as f32*82.0;
-                        c.fill(Rect::new(12.0,y,w-24.0,77.0),6.0,look::CARD);
+                        tool_ui::card(c, Rect::new(12.0,y,w-24.0,77.0), 6.0);
                         c.text_fit(&rule.caption(),Rect::new(20.0,y+4.0,w-40.0,21.0),Font::new(12.0,600),look::T1,Align::Start);
                         c.text_fit(&rule.mask_label(),Rect::new(20.0,y+26.0,w-40.0,17.0),Font::new(11.0,400),look::T2,Align::Start);
                         if let Some(sid)=&rule.sid{
@@ -1098,10 +1099,10 @@ impl App for Props{
         if matches!(&self.acl_edit,Some(AclState::EffectiveChoice)){
             c.text_fit("Check effective access",Rect::new(16.0,10.0,w-32.0,36.0),Font::new(20.0,600),look::T1,Align::Start);
             c.text_fit(&label(&self.path),Rect::new(16.0,54.0,w-32.0,26.0),look::BODY,look::T1,Align::Start);
-            c.fill(Rect::new(12.0,91.0,w-24.0,100.0),8.0,look::CARD);
+            tool_ui::card(c, Rect::new(12.0,91.0,w-24.0,100.0), 8.0);
             c.text_fit("Use the current process token and its actual groups.",Rect::new(20.0,100.0,w-40.0,23.0),look::BODY,look::T2,Align::Start);
             button(c,f,ACL_EFFECTIVE_CURRENT,Rect::new(20.0,138.0,w-40.0,35.0),"Current WinRust account",Kind::Accent);
-            c.fill(Rect::new(12.0,204.0,w-24.0,124.0),8.0,look::CARD);
+            tool_ui::card(c, Rect::new(12.0,204.0,w-24.0,124.0), 8.0);
             c.text_fit("Estimate access for a local or domain Windows user.",Rect::new(20.0,212.0,w-40.0,24.0),look::BODY,look::T2,Align::Start);
             c.text_fit("Requires an available Windows account group context.",Rect::new(20.0,240.0,w-40.0,23.0),Font::new(12.0,400),look::T2,Align::Start);
             button(c,f,ACL_EFFECTIVE_USER,Rect::new(20.0,274.0,w-40.0,35.0),"Another Windows user…",Kind::Quiet);
@@ -1144,7 +1145,7 @@ impl App for Props{
             }
             for (i,row) in report.rows.iter().skip(*page*3).take(3).enumerate(){
                 let y=132.0+i as f32*55.0;
-                c.fill(Rect::new(12.0,y,w-24.0,50.0),8.0,look::CARD);
+                tool_ui::card(c, Rect::new(12.0,y,w-24.0,50.0), 8.0);
                 c.text_fit(&row.path,Rect::new(20.0,y+3.0,w-40.0,22.0),look::BODY,look::T1,Align::Start);
                 c.text_fit(&format!("{}{}",row.status.label(),row.flags.map_or_else(String::new,|f|format!("  ·  0x{f:02X}"))),Rect::new(20.0,y+25.0,w-40.0,20.0),Font::new(12.0,400),look::T2,Align::Start);
             }
@@ -1170,7 +1171,7 @@ impl App for Props{
             for (i,line) in report.rule.sid.as_bytes().chunks(48).take(2).enumerate(){
                 c.text_fit(std::str::from_utf8(line).unwrap_or("Unsupported SID"),Rect::new(16.0,137.0+i as f32*20.0,w-32.0,20.0),Font::new(12.0,400),look::T2,Align::Start);
             }
-            c.fill(Rect::new(12.0,184.0,w-24.0,118.0),8.0,look::CARD);
+            tool_ui::card(c, Rect::new(12.0,184.0,w-24.0,118.0), 8.0);
             let lines=if deny{["This can remove the selected user's access.","Only the reviewed missing Deny will be added.","Operator access is checked; S4U is an estimate.","Blocked or changed permissions stop the operation."]}
                 else{["This can grant access to existing files and folders.","Only the reviewed missing Allow will be added.","The original folder and unrelated rules stay unchanged.","Changed or blocked permissions stop the operation."]};
             for (i,line) in lines.iter().enumerate(){
@@ -1247,7 +1248,7 @@ impl App for Props{
             for (i,line) in report.sid.as_bytes().chunks(48).enumerate(){
                 c.text_fit(std::str::from_utf8(line).unwrap_or("Unsupported SID"),Rect::new(16.0,94.0+i as f32*17.0,w-32.0,17.0),Font::new(12.0,400),look::T2,Align::Start);
             }
-            c.fill(Rect::new(12.0,132.0,w-24.0,164.0),8.0,look::CARD);
+            tool_ui::card(c, Rect::new(12.0,132.0,w-24.0,164.0), 8.0);
             for (i,right) in report.rights.iter().skip(*page*7).take(7).enumerate(){
                 let y=136.0+i as f32*22.0;
                 c.text_fit(right.label,Rect::new(20.0,y,w-194.0,22.0),look::BODY,look::T1,Align::Start);
@@ -1288,7 +1289,7 @@ impl App for Props{
             for (i,line) in edit.ace().sid.as_bytes().chunks(48).enumerate(){
                 c.text_fit(std::str::from_utf8(line).unwrap_or("Unsupported SID"),Rect::new(16.0,76.0+i as f32*17.0,w-32.0,17.0),Font::new(12.0,400),look::T2,Align::Start);
             }
-            c.fill(Rect::new(12.0,113.0,w-24.0,168.0),8.0,look::CARD);
+            tool_ui::card(c, Rect::new(12.0,113.0,w-24.0,168.0), 8.0);
             let bw=(w-40.0)/2.0;
             let rights:&[(u32,&str)]=if edit.advanced{edit.extra_rights()}else{edit.rights()};
             let start=if edit.advanced{ACL_EXTRA_RIGHT}else{ACL_RIGHT};
@@ -1367,7 +1368,7 @@ impl App for Props{
             for (i,rule) in edit.rules().iter().skip(edit.page*limit).take(limit).enumerate(){
                 let folder=edit.folder();
                 let y=106.0+i as f32*(if folder{102.0}else{70.0});
-                c.fill(Rect::new(12.0,y,w-24.0,if folder{94.0}else{64.0}),6.0,look::CARD);
+                tool_ui::card(c, Rect::new(12.0,y,w-24.0,if folder{94.0}else{64.0}), 6.0);
                 c.text_fit(&rule.inheritance_caption(folder),Rect::new(20.0,y+4.0,w-40.0,20.0),Font::new(12.0,600),look::T1,Align::Start);
                 if folder{
                     c.text_fit(&rule.folder_inheritance_scope(),Rect::new(20.0,y+24.0,w-40.0,20.0),Font::new(12.0,400),look::T1,Align::Start);
@@ -1399,7 +1400,7 @@ impl App for Props{
             c.text_fit("Disable permission inheritance",Rect::new(16.0,10.0,w-32.0,36.0),Font::new(20.0,600),look::T1,Align::Start);
             c.text_fit(&label(&self.path),Rect::new(16.0,54.0,w-32.0,26.0),look::BODY,look::T1,Align::Start);
             let (direct,inherited)=edit.counts();
-            c.fill(Rect::new(12.0,92.0,w-24.0,112.0),8.0,look::CARD);
+            tool_ui::card(c, Rect::new(12.0,92.0,w-24.0,112.0), 8.0);
             c.text_fit(&format!("{direct} direct rules retained"),Rect::new(20.0,104.0,w-40.0,26.0),look::BODY,look::T1,Align::Start);
             c.text_fit(&format!("{inherited} inherited rules become direct rules"),Rect::new(20.0,136.0,w-40.0,26.0),look::BODY,look::T1,Align::Start);
             c.text_fit("No rules or rights are removed.",Rect::new(20.0,168.0,w-40.0,26.0),look::BODY,look::T2,Align::Start);
@@ -1502,7 +1503,7 @@ impl App for Props{
             for (i,line) in edit.ace().sid.as_bytes().chunks(48).take(2).enumerate(){
                 c.text_fit(std::str::from_utf8(line).unwrap_or("Unsupported SID"),Rect::new(16.0,74.0+i as f32*18.0,w-32.0,18.0),Font::new(12.0,400),look::T2,Align::Start);
             }
-            c.fill(Rect::new(12.0,110.0,w-24.0,174.0),8.0,look::CARD);
+            tool_ui::card(c, Rect::new(12.0,110.0,w-24.0,174.0), 8.0);
             let bw=(w-40.0)/2.0;
             let rights:&[(u32,&str)]=if edit.advanced{edit.extra_rights()}else{edit.rights()};
             let start=if edit.advanced{ACL_EXTRA_RIGHT}else{ACL_RIGHT};
@@ -1549,10 +1550,10 @@ impl App for Props{
             button(c,f,SAVE_TIME,Rect::new(w-106.0,h-46.0,90.0,30.0),"Save",Kind::Accent);
             return
         }
-        c.text_fit("Properties",Rect::new(14.0,4.0,w-28.0,26.0),Font::new(13.0,600),look::T1,Align::Start);
+        tool_ui::window(c,f,tool_ui::Tool::Properties,"Properties",30.0,false);
         let tabs:Vec<usize>=if self.folder(){vec![0,3,2,4]}else{vec![0,2,1,4]};
         let tw=(w-24.0)/tabs.len()as f32;
-        for(i,&tab)in tabs.iter().enumerate(){button(c,f,TAB+tab as Id,Rect::new(12.0+i as f32*tw,32.0,tw-3.0,29.0),TABS[tab],if self.tab==tab{Kind::Accent}else{Kind::Quiet});}
+        for(i,&tab)in tabs.iter().enumerate(){tool_ui::tab(c,f,TAB+tab as Id,Rect::new(12.0+i as f32*tw,32.0,tw-3.0,29.0),TABS[tab],self.tab==tab);}
         if self.tab==0&&self.editable(){
             c.text_fit("Name",Rect::new(16.0,69.0,62.0,30.0),look::BODY,look::T2,Align::Start);
             field::field(c,f,NAME,Rect::new(82.0,68.0,w-98.0,32.0),&mut self.name,"File or folder name");
@@ -1565,7 +1566,7 @@ impl App for Props{
             button(c,f,ACL_ADD,Rect::new(w-148.0,70.0,132.0,28.0),"Add permission…",Kind::Quiet);
         }else{c.text_fit(&label(&self.path),Rect::new(16.0,68.0,w-32.0,32.0),Font::new(15.0,600),look::T1,Align::Start);}
         let rows=self.rows();let pages=rows.len().div_ceil(PAGE).max(1);self.page=self.page.min(pages-1);
-        let card=Rect::new(12.0,108.0,w-24.0,232.0);c.fill(card,8.0,look::CARD);
+        let card=Rect::new(12.0,108.0,w-24.0,232.0);tool_ui::card(c, card, 8.0);
         for(i,(k,v))in rows.iter().skip(self.page*PAGE).take(PAGE).enumerate(){
             let y=111.0+i as f32*25.0;let row_index=self.page*PAGE+i;
             let kw=if self.tab==4&&(row_index>=file_history::ROW_COUNT+4||k.starts_with("FH ")){(w*0.46).clamp(178.0,210.0)}else{(w*0.29).clamp(96.0,134.0)};

@@ -1,4 +1,5 @@
 //! Hiding the transient window never cancels the transfer.
+use winrust_ui::widgets::tool as tool_ui;
 use std::{sync::{Arc,atomic::Ordering::Relaxed},time::Instant,collections::VecDeque};
 use crate::jobs::Progress;
 use winrust_ui::{core::App,frame::{Button,Cx,Frame,Id,Mods},gfx::{Align,Canvas,Font,Rect},widgets::{button::{button,Kind},look,field::{self,FieldStyle},field_model::{TextField,Ev}},window::{Options,run}};
@@ -50,7 +51,7 @@ impl Transfer{
         }
         for (i,entry) in entries.iter().skip(page*QUEUE_PAGE_SIZE).take(QUEUE_PAGE_SIZE).enumerate(){
             let y=86.0+i as f32*66.0;
-            c.fill(Rect::new(20.0,y,w-40.0,60.0),8.0,look::CARD);
+            tool_ui::card(c, Rect::new(20.0,y,w-40.0,60.0), 8.0);
             c.text_fit(&format!("{}. {}: {}",page*QUEUE_PAGE_SIZE+i+1,entry.kind.label(),entry.source),Rect::new(30.0,y+5.0,w-150.0,24.0),look::BODY,look::T1,Align::Start);
             c.text_fit(&format!("To: {}",entry.destination),Rect::new(30.0,y+30.0,w-150.0,24.0),look::BODY,look::T2,Align::Start);
             button(c,f,entry.ticket,Rect::new(w-108.0,y+16.0,78.0,28.0),"Cancel",Kind::Quiet);
@@ -78,7 +79,7 @@ impl App for Transfer{
     fn min_size(&self)->(f32,f32){(450.0,380.0)}
     fn start(&mut self,h:isize){self.p.popup_hwnd.store(h,std::sync::atomic::Ordering::Release);winrust_ui::window::post(h,TICK,0,0);}
     fn draw(&mut self,c:&mut Canvas<'_>,f:&mut Frame<'_>){
-        let(w,h)=f.size;c.fill(Rect::new(0.0,0.0,w,h),0.0,look::WELL);
+        let(w,h)=f.size;tool_ui::popup(c, w, h);
         let entries=crate::jobs::queued_entries();
         if self.queue_page.is_some(){self.draw_queue(c,f,&entries);return}
         let p=&self.p;
@@ -95,7 +96,7 @@ impl App for Transfer{
         c.text_fit(&rate,Rect::new(w/2.0,80.0,w/2.0-20.0,36.0),look::BODY,look::T1,Align::End);
         let track=Rect::new(20.0,125.0,w-40.0,8.0);c.fill(track,4.0,look::T1.alpha(0.12));
         if let Some(n)=frac{c.fill(Rect::new(track.x,track.y,track.w*n as f32,8.0),4.0,look::accent());}
-        let graph=Rect::new(20.0,146.0,w-40.0,60.0);c.fill(graph,8.0,look::CARD);
+        let graph=Rect::new(20.0,146.0,w-40.0,60.0);tool_ui::card(c, graph, 8.0);
         if system {
             // The shell reports weighted work, not bytes. Never display fake MB/s.
             c.text_fit("Transfer speed unavailable for this operation",graph.inset(12.0),look::BODY,look::T2,Align::Center);
@@ -184,7 +185,7 @@ impl App for ConflictPrompt {
     }
     fn draw(&mut self,c:&mut Canvas<'_>,f:&mut Frame<'_>){
         let(w,h)=f.size;
-        c.fill(Rect::new(0.0,0.0,w,h),0.0,look::WELL);
+        tool_ui::popup(c, w, h);
         c.text_fit("Items have the same name",Rect::new(20.0,14.0,w-40.0,37.0),Font::new(23.0,600),look::T1,Align::Start);
         c.text_fit(&format!("{} of {} selected items have a conflicting name.",self.count,self.total),Rect::new(20.0,56.0,w-40.0,27.0),look::BODY,look::T1,Align::Start);
         c.text_fit(&self.to.display().to_string(),Rect::new(20.0,84.0,w-40.0,26.0),look::BODY,look::T2,Align::Start);
@@ -311,7 +312,7 @@ impl App for MergePrompt{
     }
     fn draw(&mut self,c:&mut Canvas<'_>,f:&mut Frame<'_>){
         let(w,h)=f.size;
-        c.fill(Rect::new(0.0,0.0,w,h),0.0,look::WELL);
+        tool_ui::popup(c, w, h);
         self.clock=(f.now,Instant::now());
         c.text_fit(if self.moving{"Move and merge folders"}else{"Copy and merge folders"},Rect::new(20.0,10.0,w-40.0,38.0),Font::new(23.0,600),look::T1,Align::Start);
         c.text_fit(&self.target.display().to_string(),Rect::new(20.0,50.0,w-40.0,24.0),look::BODY,look::T2,Align::Start);
@@ -334,7 +335,7 @@ impl App for MergePrompt{
             for (row,&i) in self.filtered.iter().skip(self.page*MERGE_ROWS).take(MERGE_ROWS).enumerate(){
                 let conflict=&self.conflicts[i];
                 let y=186.0+row as f32*44.0;
-                c.fill(Rect::new(20.0,y,w-40.0,41.0),6.0,look::CARD);
+                tool_ui::card(c, Rect::new(20.0,y,w-40.0,41.0), 6.0);
                 c.text_fit(&conflict.relative,Rect::new(29.0,y+1.0,w-193.0,20.0),look::BODY,look::T1,Align::Start);
                 c.text_fit(&format!("Incoming {} · existing {}",crate::size_text(conflict.incoming_size),crate::size_text(conflict.existing_size)),
                     Rect::new(29.0,y+21.0,w-193.0,18.0),look::BODY,look::T2,Align::Start);
@@ -436,7 +437,7 @@ impl App for DeleteConfirm{
     fn min_size(&self)->(f32,f32){(420.0,210.0)}
     fn draw(&mut self,c:&mut Canvas<'_>,f:&mut Frame<'_>){
         let(w,h)=f.size;
-        c.fill(Rect::new(0.0,0.0,w,h),0.0,look::WELL);
+        tool_ui::popup(c, w, h);
         let waiting=self.queue_review||(!self.permanent&&crate::jobs::busy());
         let title=if self.permanent{"Delete permanently?"}else if waiting{"Queue recycle review?"}else{"Move to Recycle Bin?"};
         c.text_fit(title,Rect::new(20.0,14.0,w-40.0,35.0),Font::new(22.0,600),look::T1,Align::Start);
@@ -512,7 +513,7 @@ impl App for QueuedRecycleReview{
     fn min_size(&self)->(f32,f32){if self.items.len()==1{(560.0,270.0)}else{(610.0,390.0)}}
     fn start(&mut self,h:isize){self.p.conflict_hwnd.store(h,Relaxed);winrust_ui::window::post(h,TICK,0,0);}
     fn draw(&mut self,c:&mut Canvas<'_>,f:&mut Frame<'_>){
-        let(w,h)=f.size;c.fill(Rect::new(0.0,0.0,w,h),0.0,look::WELL);
+        let(w,h)=f.size;tool_ui::popup(c, w, h);
         let count=self.items.len();
         let (source,size)=&self.items[0];
         let parent=source.parent().map_or_else(String::new,|p|p.display().to_string());
@@ -533,7 +534,7 @@ impl App for QueuedRecycleReview{
             self.pages.visit(fitted);
             c.text_fit("Review each complete source path",Rect::new(20.0,54.0,w-40.0,26.0),look::BODY,look::T2,Align::Start);
             c.text_fit(&format!("{count} regular files · {}",crate::size_text(total)),Rect::new(20.0,82.0,w-40.0,25.0),look::BODY,look::T1,Align::Start);
-            c.fill(Rect::new(20.0,110.0,w-40.0,112.0),8.0,look::CARD);
+            tool_ui::card(c, Rect::new(20.0,110.0,w-40.0,112.0), 8.0);
             for (row,index) in self.pages.range().enumerate(){
                 let (file,size)=&self.items[index];
                 let y=112.0+row as f32*27.0;
@@ -588,7 +589,7 @@ impl App for JobError{
     fn min_size(&self)->(f32,f32){(480.0,300.0)}
     fn draw(&mut self,c:&mut Canvas<'_>,f:&mut Frame<'_>){
         let(w,h)=f.size;
-        c.fill(Rect::new(0.0,0.0,w,h),0.0,look::WELL);
+        tool_ui::popup(c, w, h);
         c.text_fit("File operation incomplete",Rect::new(20.0,14.0,w-40.0,35.0),Font::new(22.0,600),look::T1,Align::Start);
         let mut lines=self.message.lines();
         for i in 0..7 {if let Some(line)=lines.next(){c.text_fit(line,Rect::new(20.0,58.0+i as f32*24.0,w-40.0,24.0),look::BODY,look::T2,Align::Start);}}

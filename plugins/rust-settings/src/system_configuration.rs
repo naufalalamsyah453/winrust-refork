@@ -2,6 +2,7 @@
 //! and exact SCM configuration review; the first bounded native edit changes
 //! only ordinary service startup type or the reviewed boot menu timeout.
 //! No service starts/stops, disabling or boot entry/security policy mutation.
+use winrust_ui::widgets::tool as tool_ui;
 use std::{
     path::{Path, PathBuf, Component, Prefix},
     ptr::null,
@@ -13,7 +14,7 @@ use winrust_ui::{
     core::App,
     frame::{Button, Cx, Frame, Id, Mods},
     gfx::{Align, Canvas, Font, Rect},
-    widgets::{button::{button, Kind}, caption, field, field_model::{Ev, TextField}, look},
+    widgets::{button::{button, Kind}, field, field_model::{Ev, TextField}, look},
     window::{Options, quit, run as run_window},
 };
 use windows_sys::Win32::{
@@ -668,7 +669,7 @@ impl Config {
         let summary_rect=Rect::new(24.0,87.0,w-48.0,26.0);
         f.item(DETAIL_HINT_FIRST,summary_rect);f.tip(summary.clone());
         c.text_fit(&summary,summary_rect,look::BODY,look::T2,Align::Start);
-        c.fill(Rect::new(20.0,125.0,w-40.0,270.0),12.0,look::CARD);
+        tool_ui::card(c, Rect::new(20.0,125.0,w-40.0,270.0), 12.0);
         let dependencies=if stamp.dependencies.is_empty(){"None".into()}else{stamp.dependencies.join(", ")};
         let group=if stamp.group.is_empty(){"None"}else{&stamp.group};
         let protection=match stamp.launch_protected{Some(0)=>"Not launch-protected",Some(_)=>"Launch-protected",None=>"Protection unavailable"};
@@ -708,7 +709,7 @@ impl Config {
         let warning="Service startup may change on a later boot or start. The current process is not stopped.";
         let check="Rechecks the reviewed service configuration immediately before saving.";
         self.review_fitted=self.admin&&w>=700.0&&h>=562.0&&fields.iter().all(|(_,value)|c.measure(value,value_font)<=w-224.0)&&c.measure(warning,look::BODY)<=w-48.0&&c.measure(check,look::BODY)<=w-48.0;
-        c.fill(Rect::new(20.0,103.0,w-40.0,315.0),12.0,look::CARD);
+        tool_ui::card(c, Rect::new(20.0,103.0,w-40.0,315.0), 12.0);
         for(i,(label,value))in fields.iter().enumerate(){
             let y=113.0+i as f32*42.0;
             c.text_fit(label,Rect::new(36.0,y,144.0,38.0),look::BODY,look::T2,Align::Start);
@@ -752,7 +753,7 @@ impl Config {
         }else if let Some(data)=&self.boot_data{
             let timeout=format!("{} seconds",data.timeout);
             let manager=BOOT_MANAGER;let default=data.default_id.as_str();
-            c.fill(Rect::new(20.0,105.0,w-40.0,145.0),12.0,look::CARD);
+            tool_ui::card(c, Rect::new(20.0,105.0,w-40.0,145.0), 12.0);
             for (i,(label,value)) in [("Boot manager",manager),("Default entry",default),("Current timeout",timeout.as_str())].into_iter().enumerate(){
                 let y=115.0+i as f32*42.0;
                 c.text_fit(label,Rect::new(36.0,y,144.0,38.0),look::BODY,look::T2,Align::Start);
@@ -786,15 +787,15 @@ impl Config {
     fn overview(&self, c: &mut Canvas<'_>, f: &mut Frame<'_>, w: f32) {
         c.text_fit("Startup and troubleshooting", Rect::new(24.0, 90.0, w-48.0, 30.0), Font::new(23.0, 600), look::T1, Align::Start);
         c.text_fit("Review the current session before making changes.", Rect::new(24.0, 124.0, w-48.0, 24.0), look::BODY, look::T2, Align::Start);
-        c.fill(Rect::new(20.0, 164.0, w-40.0, 96.0), 12.0, look::CARD);
+        tool_ui::card(c, Rect::new(20.0, 164.0, w-40.0, 96.0), 12.0);
         c.text_fit("Current boot mode", Rect::new(36.0, 174.0, w-72.0, 22.0), look::BODY, look::T2, Align::Start);
         c.text_fit(self.boot, Rect::new(36.0, 199.0, w-72.0, 30.0), Font::new(21.0, 600), look::T1, Align::Start);
         c.text_fit("Read-only • Not a prediction of the next boot.", Rect::new(36.0, 231.0, w-72.0, 20.0), look::BODY, look::T2, Align::Start);
-        c.fill(Rect::new(20.0, 272.0, w-40.0, 82.0), 12.0, look::CARD);
+        tool_ui::card(c, Rect::new(20.0, 272.0, w-40.0, 82.0), 12.0);
         c.text_fit("Startup apps", Rect::new(36.0, 283.0, w-284.0, 24.0), Font::new(15.0, 600), look::T1, Align::Start);
         c.text_fit("Manage apps that start with Windows.", Rect::new(36.0, 310.0, w-284.0, 22.0), look::BODY, look::T2, Align::Start);
         button(c, f, STARTUP, Rect::new(w-230.0, 296.0, 194.0, 34.0), "WinRust Task Manager", Kind::Accent);
-        c.fill(Rect::new(20.0, 366.0, w-40.0, 96.0), 12.0, look::CARD);
+        tool_ui::card(c, Rect::new(20.0, 366.0, w-40.0, 96.0), 12.0);
         c.text_fit("Boot and advanced settings", Rect::new(36.0, 377.0, w-284.0, 24.0), Font::new(15.0, 600), look::T1, Align::Start);
         c.text_fit("Review boot menu timeout; other options in Windows.", Rect::new(36.0, 403.0, w-284.0, 21.0), look::BODY, look::T2, Align::Start);
         c.text_fit("Administrator consent required for boot settings.", Rect::new(36.0, 425.0, w-284.0, 21.0), look::BODY, look::T2, Align::Start);
@@ -811,7 +812,7 @@ impl Config {
                 if self.filter == filter { Kind::Accent } else { Kind::Quiet });
             f.tip(filter.hint());
         }
-        c.fill(Rect::new(20.0, 202.0, w-40.0, 254.0), 12.0, look::CARD);
+        tool_ui::card(c, Rect::new(20.0, 202.0, w-40.0, 254.0), 12.0);
         let name_w = w - 300.0;
         c.text_fit("Service", Rect::new(32.0, 207.0, name_w-8.0, 25.0), look::BODY, look::T2, Align::Start);
         c.text_fit("Status", Rect::new(w-258.0, 207.0, 96.0, 25.0), look::BODY, look::T2, Align::Start);
@@ -858,11 +859,7 @@ impl App for Config {
     fn caption_height(&self) -> f32 { 38.0 }
     fn draw(&mut self, c: &mut Canvas<'_>, f: &mut Frame<'_>) {
         let (w, h) = f.size;
-        c.fill(Rect::new(0.0, 0.0, w, h), 0.0, look::WELL);
-        let title = Rect::new(0.0, 0.0, w, 38.0);
-        c.fill(title, 0.0, look::MENU_SOLID);
-        let right = caption::window_buttons(c, f, title);
-        c.text_fit("System Configuration", Rect::new(16.0, 0.0, (right-28.0).max(1.0), 38.0), look::BODY, look::T1, Align::Start);
+        tool_ui::window(c, f, tool_ui::Tool::Configuration, &self.title(), 38.0, true);
         if self.boot_open{self.boot_page(c,f,w,h);return}
         if self.apply_pending.is_some()||self.detail_pending.is_some(){
             c.text_fit(if self.apply_pending.is_some(){"Applying and verifying the reviewed startup change…"}else{"Reading exact service configuration…"},Rect::new(24.0,90.0,w-48.0,44.0),Font::new(20.0,600),look::T1,Align::Start);
@@ -870,8 +867,8 @@ impl App for Config {
         }
         if self.review.is_some(){self.review_page(c,f,w,h);return}
         if self.detail.is_some(){self.detail_page(c,f,w,h);return}
-        button(c, f, OVERVIEW, Rect::new(24.0, 48.0, 118.0, 32.0), "Overview", if self.services { Kind::Quiet } else { Kind::Accent });
-        button(c, f, SERVICES, Rect::new(150.0, 48.0, 118.0, 32.0), "Services", if self.services { Kind::Accent } else { Kind::Quiet });
+        tool_ui::tab(c,f,OVERVIEW,Rect::new(24.0,48.0,118.0,32.0),"Overview",!self.services);
+        tool_ui::tab(c,f,SERVICES, Rect::new(150.0, 48.0, 118.0, 32.0), "Services",self.services);
         if self.services { self.service_page(c, f, w); } else { self.overview(c, f, w); }
         if self.pending.is_none() {
             button(c, f, REFRESH, Rect::new(24.0, h-48.0, 96.0, 32.0), "Refresh", Kind::Quiet);

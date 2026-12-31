@@ -1,9 +1,10 @@
 //! Independent Windows Security client. Uses built-in providers, never SecHealthUI.
+use winrust_ui::widgets::tool as tool_ui;
 use crate::admin_ops::{self as ops, Entry, Snapshot};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use winrust_ui::{
     core::App,frame::{Button,Cx,Frame,Id,Mods},gfx::{Align,Canvas,Font,Rect},
-    widgets::{caption,look,button::{button,Kind},picker::{Picker,Choice,Mode}},
+    widgets::{look,button::{button,Kind},picker::{Picker,Choice,Mode}},
     window::{Options,run as run_window,quit,post},
 };
 const READY:u32=0x8001;
@@ -102,19 +103,30 @@ impl App for Security{
     fn start(&mut self,hwnd:isize){post(hwnd,READY+1,0,0);}
     fn draw(&mut self,c:&mut Canvas<'_>,f:&mut Frame<'_>){
         let(w,h)=f.size;
-        c.fill(Rect::new(0.0,0.0,w,h),0.0,look::WELL);
-        let bar=Rect::new(0.0,0.0,w,38.0);c.fill(bar,0.0,look::MENU_SOLID);
-        caption::window_buttons(c,f,bar);
+        tool_ui::window(c, f, tool_ui::Tool::Security, &self.title(), 38.0, true);
         let txt=|c:&mut Canvas<'_>,s:&str,x,y,width|c.text_fit(s,Rect::new(x,y,width,32.0),look::BODY,look::T1,Align::Start);
-        txt(c,"WinRust Security",16.0,3.0,360.0);
+
         if let Some(p)=&mut self.picker {p.draw(c,f,Rect::new(16.0,48.0,w-32.0,h-64.0));return}
         let x=248.0;let width=w-x-24.0;
-        for(i,(name,_))in TABS.iter().enumerate(){
-            button(c,f,20+i as Id,Rect::new(14.0,61.0+42.0*i as f32,214.0,36.0),name,if i==self.tab{Kind::Accent}else{Kind::Quiet});
+        const ICONS: [&str; 10] = [
+            "M3 11l9-8 9 8v10h-6v-7H9v7H3z",
+            "M12 2L3 6v6q0 6 9 10 9-4 9-10V6zM8 12l3 3 5-6",
+            "M3 12a9 9 0 1 0 2-6M3 3v6h6M12 7v5l4 2",
+            "M8 7a4 4 0 1 0 8 0 4 4 0 1 0-8 0M4 21v-2q0-5 8-5t8 5v2",
+            "M2 5h20v14H2zM2 10h20M2 15h20M8 5v5m8 0v5m-8 0v4",
+            "M3 4h18v16H3zM3 9h18M6 6.5h1",
+            "M6 6h12v12H6zM10 10h4v4h-4zM9 3v3m6-3v3M9 18v3m6-3v3M3 9h3m-3 6h3m12-6h3m-3 6h3",
+            "M2 12h5l3-8 4 16 3-8h5",
+            "M4 8a3 3 0 1 0 6 0 3 3 0 1 0-6 0M1 20q0-6 6-6t6 6M15 5a3 3 0 0 1 0 6M16 14q6 0 6 6",
+            "M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3",
+        ];
+        tool_ui::sidebar(c, Rect::new(0.0,39.0,232.0,h-39.0));
+        for (i,(name,_)) in TABS.iter().enumerate() {
+            tool_ui::nav(c,f,20+i as Id,Rect::new(8.0,61.0+42.0*i as f32,216.0,36.0),ICONS[i],name,i==self.tab);
         }
         c.text_fit(TABS[self.tab].0,Rect::new(x,58.0,width,40.0),Font::new(25.0,600),look::T1,Align::Start);
-        txt(c,TABS[self.tab].1,x,103.0,width);
-        c.fill(Rect::new(x,152.0,width,352.0),12.0,look::CARD);
+        c.text_fit(TABS[self.tab].1,Rect::new(x,103.0,width,32.0),look::BODY,look::T2,Align::Start);
+        tool_ui::card(c, Rect::new(x,152.0,width,352.0), 12.0);
         if let Some(i)=self.confirm{
             txt(c,ACTIONS[i].1,x+16.0,180.0,width-32.0);
             if matches!(i,2|9){
@@ -131,7 +143,10 @@ impl App for Security{
             if self.rows.is_empty(){txt(c,if self.rx.is_some(){"Reading security information…"}else{"No information to display. Check the message below."},x+16.0,185.0,width-32.0);}
             for (j,r) in self.rows.iter().skip(self.page*PAGE).take(PAGE).enumerate(){
                 let y=158.0+j as f32*42.0;
-                f.item(200+j as Id,Rect::new(x,y,width,40.0)); f.tip(r[..3].join(" · "));
+                if j > 0 { tool_ui::divider(c,x+14.0,y-1.0,width-28.0); }
+                let area=Rect::new(x+4.0,y,width-8.0,40.0);
+                let hot=f.item(200+j as Id,area);
+                tool_ui::row(c,area,false,hot.hover); f.tip(r[..3].join(" · "));
                 txt(c,&r[0],x+14.0,y,width*0.37-20.0);
                 txt(c,if r[1].is_empty(){"Unknown"}else{&r[1]},x+width*0.37,y,width*0.32-8.0);
                 txt(c,&r[2],x+width*0.69,y,width*0.31-12.0);

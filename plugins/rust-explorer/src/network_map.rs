@@ -2,6 +2,7 @@
 //! Use the current Windows logon credentials by default; WinRust never
 //! stores passwords. The user may explicitly open the compatibility wizard
 //! for providers that require an interactive sign-in.
+use winrust_ui::widgets::tool as tool_ui;
 use std::{ptr::{null,null_mut},sync::{Arc,Mutex,mpsc::{self,Receiver,TryRecvError}},collections::HashSet};
 use winrust_common::wide;
 use winrust_ui::{
@@ -212,7 +213,7 @@ impl App for MapDialog{
     fn close(&mut self,_:&mut Cx)->bool{!self.busy}
     fn draw(&mut self,c:&mut Canvas<'_>,f:&mut Frame<'_>){
         let(w,h)=f.size;
-        c.fill(Rect::new(0.0,0.0,w,h),0.0,look::WELL);
+        tool_ui::popup(c, w, h);
         if let Some(review)=&self.review{
             c.text_fit("Review network drive mapping",Rect::new(20.0,14.0,w-40.0,40.0),Font::new(23.0,600),look::T1,Align::Start);
             let drive=format!("{}:",review.letter);
@@ -381,7 +382,7 @@ impl App for DisconnectDialog{
     fn min_size(&self)->(f32,f32){(440.0,220.0)}
     fn draw(&mut self,c:&mut Canvas<'_>,f:&mut Frame<'_>){
         let(w,h)=f.size;
-        c.fill(Rect::new(0.0,0.0,w,h),0.0,look::WELL);
+        tool_ui::popup(c, w, h);
         c.text_fit(&format!("Disconnect {}:?",self.letter),Rect::new(20.0,14.0,w-40.0,36.0),Font::new(23.0,600),look::T1,Align::Start);
         self.fitted=c.measure(&self.remote,look::BODY)<=w-40.0;
         c.text_fit(&self.remote,Rect::new(20.0,58.0,w-40.0,26.0),look::BODY,look::T1,Align::Start);

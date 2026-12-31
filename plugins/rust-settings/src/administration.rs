@@ -1,8 +1,9 @@
 //! The Administration window: lists, properties and reviewed changes. A change
 //! needs a second, explicit click; nothing changes by opening a page.
+use winrust_ui::widgets::tool as tool_ui;
 use std::sync::mpsc::{self, Receiver};
 use winrust_ui::{core::App, frame::{Button, Cx, Frame, Id, Mods}, gfx::{Align, Canvas, Font, Rect},
-    widgets::{caption, look, button::{button, Kind}}, window::{Options, post, quit, run as run_window}};
+    widgets::{ look, button::{button, Kind}}, window::{Options, post, quit, run as run_window}};
 use crate::{admin_monitor::{Monitor, HISTORY}, admin_ops::{self as ops, Action, Entry, Snapshot, Tab}};
 
 use crate::system_configuration::{review_startup, StartupReview};
@@ -328,7 +329,7 @@ impl Admin {
         }
     }
     fn graph(&self, c: &mut Canvas<'_>, r: Rect) {
-        c.fill(r, 9.0, look::CARD);
+        tool_ui::card(c, r, 9.0);
         c.text_fit("CPU (accent) and memory, last 2 minutes", Rect::new(r.x + 12.0, r.y + 4.0, r.w - 24.0, 20.0), Font::new(11.0, 400), look::T2, Align::Start);
         let plot = Rect::new(r.x + 12.0, r.y + 28.0, r.w - 24.0, r.h - 36.0);
         let bar = plot.w / HISTORY as f32;
@@ -345,18 +346,20 @@ impl Admin {
     }
     fn table(&self, c: &mut Canvas<'_>, f: &mut Frame<'_>, area: Rect, header: [&str; 3], widths: [f32; 3], rows: &[&Entry], page: usize, clickable: bool) {
         let rh = area.h / (PAGE + 1) as f32;
-        c.fill(area, 9.0, look::CARD);
+        tool_ui::card(c, area, 9.0);
+        tool_ui::sidebar(c, Rect::new(area.x+1.0,area.y+1.0,area.w-2.0,rh-1.0));
         for i in 0..=PAGE {
             let y = area.y + i as f32 * rh;
             let row = if i == 0 { None } else { rows.get(page * PAGE + i - 1) };
             if i != 0 && row.is_none() { break }
+            if i > 1 { tool_ui::divider(c, area.x+10.0, y, area.w-20.0); }
             if let Some(e) = row {
                 let r = Rect::new(area.x, y, area.w, rh);
                 let id = ROW_FIRST + i as Id - 1;
                 if clickable && !e[3].is_empty() {
                     let hot = f.focusable(id, r);
                     f.hand();
-                    c.fill(r, 6.0, look::T1.alpha(0.06 * hot.hover));
+                    tool_ui::row(c, r.inset(1.0), hot.focus, hot.hover);
                     if hot.focus { c.ring(r, 6.0, 1.0, look::accent()); }
                 } else {
                     f.item(id, r);
@@ -407,12 +410,7 @@ impl App for Admin {
     }
     fn draw(&mut self, c: &mut Canvas<'_>, f: &mut Frame<'_>) {
         let (w, h) = f.size;
-        c.fill(Rect::new(0.0, 0.0, w, h), 0.0, look::WELL);
-        let cap = Rect::new(0.0, 0.0, w, 38.0);
-        c.fill(cap, 0.0, look::MENU_SOLID);
-        let right = caption::window_buttons(c, f, cap);
-        c.text_fit(if self.elevated { "WinRust Administration (administrator)" } else { "WinRust Administration" },
-            Rect::new(16.0, 0.0, right - 30.0, 38.0), look::BODY, look::T1, Align::Start);
+        tool_ui::window(c, f, tool_ui::Tool::Administration, if self.elevated { "WinRust Administration (administrator)" } else { "WinRust Administration" }, 38.0, true);
         if let Some(p) = &mut self.picker {
             p.draw(c, f, Rect::new(12.0, 46.0, w - 24.0, h - 58.0));
             return
@@ -421,8 +419,8 @@ impl App for Admin {
         if let Some(editor) = &self.editor { editor.draw(c, f); return }
         let tw = (w - 40.0) / Tab::ALL.len() as f32;
         for (i, t) in Tab::ALL.iter().enumerate() {
-            button(c, f, TAB_FIRST + i as Id, Rect::new(20.0 + i as f32 * tw, 52.0, tw - 4.0, 34.0), t.title(),
-                if *t == self.tab { Kind::Accent } else { Kind::Quiet });
+            tool_ui::tab(c, f, TAB_FIRST + i as Id, Rect::new(20.0 + i as f32 * tw, 52.0, tw - 4.0, 34.0), t.title(),
+                *t == self.tab);
         }
         let foot = h - 52.0;
         // The pager of a long property list and the question of a change share this line.

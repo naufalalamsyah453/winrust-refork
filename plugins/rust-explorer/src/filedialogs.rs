@@ -1,6 +1,7 @@
 //! Standalone, Explorer-independent file dialogs. They use the same host,
 //! theme, DPI-aware drawing and caption controls as the file manager.
 //! Opening once never changes the user's file associations.
+use winrust_ui::widgets::tool as tool_ui;
 use std::path::{Path, PathBuf};
 use winrust_common::reg;
 use winrust_ui::{
@@ -192,7 +193,8 @@ impl FileDialog {
             let hot = f.focusable(FIRST + i as Id, r);
             f.hand();
             let selected = self.selected.as_deref().is_some_and(|s| s.as_os_str().eq_ignore_ascii_case(p.as_os_str()));
-            c.fill(r, 8.0, if selected { look::accent().alpha(0.18) } else { look::T1.alpha(0.04 + 0.06 * hot.hover) });
+            tool_ui::card(c, r, 8.0);
+            tool_ui::row(c, r, selected, hot.hover);
             if selected { c.ring(r, 8.0, 1.0, look::accent()); }
             c.text_fit(&app_name(p), Rect::new(r.x + 14.0, r.y + 4.0, r.w - 28.0, 20.0), Font::new(14.0, 600), look::T1, Align::Start);
             c.text_fit(&p.display().to_string(), Rect::new(r.x + 14.0, r.y + 23.0, r.w - 28.0, 16.0), Font::new(11.0, 400), look::T2, Align::Start);
@@ -226,10 +228,7 @@ impl App for FileDialog {
     fn caption_height(&self) -> f32 { 0.0 }
     fn draw(&mut self, c: &mut Canvas<'_>, f: &mut Frame<'_>) {
         let (w, h) = f.size;
-        c.fill(Rect::new(0.0, 0.0, w, h), 0.0, look::WELL);
-        let r = Rect::new(0.0, 0.0, w, HEAD);
-        c.fill(r, 0.0, look::MENU_SOLID);
-        c.text_fit(&self.title(), Rect::new(20.0, 0.0, w - 40.0, HEAD), Font::new(13.0, 600), look::T1, Align::Start);
+        tool_ui::window(c, f, tool_ui::Tool::Open, &self.title(), HEAD, false);
         if let Some(picker) = self.picker.as_mut() { picker.draw(c, f, Rect::new(0.0, HEAD, w, h - HEAD)); return }
         self.paint_chooser(c, f, w, h);
     }
