@@ -1063,6 +1063,28 @@ mod tests {
     }
 
     #[test]
+    fn compact_service_pager_uses_the_visible_row_count() {
+        let mut config = Config::with_boot("Normal boot");
+        config.services = true;
+        config.snapshot = Some(Snapshot {
+            rows: (0..=PAGE).map(|i| Service {
+                name: format!("service{i}"), display: format!("Example service {i}"),
+                state: if i == PAGE { "Stopped" } else { "Running" }, start: "Manual",
+            }).collect(),
+            limited: false,
+        });
+        let mut cx = Cx::default();
+        assert!(config.selected_row(SERVICE_ROW_FIRST + PAGE as Id).is_none());
+        config.click(NEXT, Button::Left, 0.0, 0.0, &mut cx);
+        assert_eq!(config.page, 1);
+        assert_eq!(config.selected_row(SERVICE_ROW_FIRST).unwrap().name, format!("service{PAGE}"));
+        assert!(config.selected_row(SERVICE_ROW_FIRST + 1).is_none());
+        config.click(FILTER_FIRST + 1, Button::Left, 0.0, 0.0, &mut cx);
+        assert_eq!(config.page, 0);
+        assert_eq!(config.filtered().len(), PAGE);
+    }
+
+    #[test]
     fn status_filter_and_search_intersect_without_touching_the_system() {
         let mut config = Config::with_boot("Normal boot");
         config.services = true;
@@ -1076,7 +1098,7 @@ mod tests {
         });
         let mut cx = Cx::default();
         config.click(NEXT, Button::Left, 0.0, 0.0, &mut cx);
-        assert_eq!(config.page, 1);
+        assert_eq!(config.page, 0, "six services fit on one compact page");
         config.click(FILTER_FIRST + 1, Button::Left, 0.0, 0.0, &mut cx);
         assert_eq!(config.page, 0);
         assert_eq!(config.filtered().len(), 2);
