@@ -84,8 +84,12 @@ pub(crate) fn item_menu(h: HWND, dir: &Path, paths: &[PathBuf], key: bool) {
     let paths = if files.is_empty() { paths } else { &files[..] };
     let bin_only = files.is_empty();
     // the bar draws it (and runs nothing here until it is chosen from); from the keyboard it opens at the selected row
-    if shellmenu::offer(h, dir, paths, if key { shellmenu::row_at(selected().0) } else { None }) { return; }
-    if bin_only { return bin_menu(h); }
+    let mut pt = POINT::default();
+    // Capture the click before waiting for shell extensions or the bar.
+    unsafe { GetCursorPos(&mut pt); }
+    let at = key.then(|| shellmenu::row_at(selected().0)).flatten().unwrap_or((pt.x, pt.y));
+    if shellmenu::offer(h, dir, paths, Some(at)) { return; }
+    if bin_only { return bin_menu(h, at); }
     // the bar is not there (or does not answer): a small menu of our own rows. Windows' own menu (7-Zip, Send to...) is not built here:
     // asking the shell for it on this thread can hang the whole desktop, and `shellmenu::offer` is where it is asked, on a worker.
     let mut extra: Vec<(u32, &str)> = vec![];
@@ -104,7 +108,7 @@ pub(crate) fn item_menu(h: HWND, dir: &Path, paths: &[PathBuf], key: bool) {
     if let [p] = paths && p.is_dir() { extra.push((MENU_PIN, if pins::pins().contains(p) { t!("Открепить от быстрого доступа", "Unpin from Quick access", ja: "クイック アクセスからピン留めを解除", pt: "Desafixar do Acesso rápido", zh: "从快速访问取消固定") } else { t!("Закрепить в быстром доступе", "Pin to Quick access", ja: "クイック アクセスにピン留め", pt: "Fixar no Acesso rápido", zh: "固定到快速访问") })); }
     if !in_zip() { extra.push((MENU_DELETE, t!("Удалить", "Delete", ja: "削除", pt: "Excluir", zh: "删除"))); }
     if one { extra.push((MENU_PROPS, t!("Свойства", "Properties", ja: "プロパティ", pt: "Propriedades", zh: "属性"))); }
-    match sh::own_menu(h, &extra) {
+    match super::item_popup::pick(at, &extra) {
         Some(MENU_OPEN) => unsafe { activate(h, paths[0].clone(), paths[0].is_dir()) },
         Some(MENU_RUNAS) => run_as(h, &paths[0]),
         Some(MENU_COPY_PATH) => shellmenu::copy_paths_text(h, paths),
@@ -136,12 +140,12 @@ pub(crate) fn bin_icon(full: bool) -> i32 {
 }
 
 /// The Recycle Bin's menu when the bar does not draw it: Open, and Empty (or that the bin is empty).
-fn bin_menu(h: HWND) {
+fn bin_menu(h: HWND, at: (i32, i32)) {
     const EMPTY: u32 = 0x900A;
     let mut extra: Vec<(u32, &str)> = vec![(MENU_OPEN, t!("Открыть", "Open", ja: "開く", pt: "Abrir", zh: "打开"))];
     // an empty bin says so, greyed
     extra.push(if recycle::state() == 2 { (EMPTY, t!("Очистить корзину", "Empty Recycle Bin", ja: "ごみ箱を空にする", pt: "Esvaziar Lixeira", zh: "清空回收站")) } else { (0, t!("Корзина пуста", "Recycle Bin is empty", ja: "ごみ箱は空です", pt: "A Lixeira está vazia", zh: "回收站为空")) });
-    match sh::own_menu(h, &extra) {
+    match super::item_popup::pick(at, &extra) {
         Some(MENU_OPEN) => open_bin(),
         Some(EMPTY) => { recycle::empty_with_ui(h); bin_changed(h); }
         _ => {}
@@ -423,6 +427,7 @@ pub(crate) fn hit_at(list: HWND, pt: POINT) -> Hit {
 /// A right click or the Menu key: the menu of what is under the pointer (see `menu_for`). A menu that is closed again leaves the
 /// selection as it was.
 pub(crate) fn context_menu(h: HWND, hit: Hit) {
+    if MENUS.get() != 0 { return; }
     let (list, dir, paths) = selected();
     // SAFETY: the desktop's own window and list view; `it` outlives the messages.
     unsafe {

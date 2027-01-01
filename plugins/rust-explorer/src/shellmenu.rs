@@ -98,7 +98,7 @@ impl Drop for Signal {
 }
 
 /// Sends this thread's pending messages on their way. `true` = a WM_QUIT was met (it is posted again for the loop above).
-fn pump() -> bool {
+pub(crate) fn pump() -> bool {
     let mut m = MSG::default();
     // SAFETY: the standard message pump of the calling thread.
     unsafe {

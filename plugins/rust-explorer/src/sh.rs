@@ -502,24 +502,6 @@ pub(crate) fn keep_on_screen(before: Vec<isize>) {
     });
 }
 
-/// A small popup of our own rows (`extra`: id, text; id 0 is a greyed line), at the pointer: the id picked, None when nothing was. It
-/// never asks the shell for a context menu, which can hang (see `shellmenu`).
-pub fn own_menu(h: *mut c_void, extra: &[(u32, &str)]) -> Option<u32> {
-    unsafe {
-        let hwnd = HWND(h);
-        let menu = CreatePopupMenu().ok()?;
-        for (id, text) in extra {
-            let t: Vec<u16> = text.encode_utf16().chain([0]).collect();
-            let _ = AppendMenuW(menu, if *id == 0 { MF_STRING | MF_GRAYED } else { MF_STRING }, *id as usize, PCWSTR(t.as_ptr()));
-        }
-        let mut pt = POINT::default();
-        let _ = GetCursorPos(&mut pt);
-        let id = TrackPopupMenuEx(menu, TPM_RETURNCMD.0 | TPM_RIGHTBUTTON.0, pt.x, pt.y, hwnd, None).0;
-        let _ = DestroyMenu(menu);
-        u32::try_from(id).ok().filter(|i| *i > 0)
-    }
-}
-
 /// Starts an OLE drag of `paths` (blocks until dropped). True when it ended in a drop on something the drag source may drop on: always
 /// false for ordinary files (nobody asks); for items out of the Recycle Bin, whether the drop went to a window of ours (see [`BinSource`]).
 pub fn drag(h: *mut c_void, paths: &[PathBuf]) -> Result<bool> { drag_with(h, paths, None) }

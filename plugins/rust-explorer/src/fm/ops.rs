@@ -53,7 +53,7 @@ pub const I_CHOOSE_APP: usize = 17;
 pub const I_PASTE_INTO: usize = 18;
 
 /// The menu icons, as the mockup's `I` writes them.
-mod ic {
+pub(crate) mod ic {
     pub const OPEN: &str = "M5 12h14M13 6l6 6-6 6";
     pub const TAB: &str = "M3 7h7l2 2h9v10H3zM16 13v4M14 15h4";
     pub const CUT: &str = "M6 7a2.5 2.5 0 1 0 0-.01M6 17a2.5 2.5 0 1 0 0 .01M8 8l12 9M8 16L20 7";
