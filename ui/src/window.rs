@@ -318,6 +318,14 @@ fn fixed_client_px(size: (f32, f32), scale: f32, work: Option<RECT>) -> (i32, i3
     })
 }
 
+// Reject size changes before Windows commits them. A post-paint correction
+// alone can show one frame of the requested size during a scan update.
+fn lock_popup_size(pos: &mut WINDOWPOS, size: (i32, i32)) {
+    if pos.flags & SWP_NOSIZE == 0 {
+        (pos.cx, pos.cy) = size;
+    }
+}
+
 fn client_px(hwnd: HWND) -> (i32, i32) {
     let mut r = RECT { left: 0, top: 0, right: 0, bottom: 0 };
     // SAFETY: a query on our own window into a local.
@@ -1517,6 +1525,17 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
             }
             return 0;
         }
+        WM_WINDOWPOSCHANGING if lp != 0 => {
+            if let Some(Some(size)) = with(hwnd, |h| {
+                if h.core.app.popup() { h.fixed_px() } else { None }
+            }) {
+                // SAFETY: Windows supplies a writable WINDOWPOS for this message.
+                lock_popup_size(unsafe { &mut *(lp as *mut WINDOWPOS) }, size);
+                return 0;
+            }
+        }
+        WM_SYSCOMMAND if matches!((wp & 0xfff0) as u32, SC_SIZE | SC_MAXIMIZE)
+            && with(hwnd, |h| h.core.app.popup() && h.core.app.fixed_size().is_some()) == Some(true) => return 0,
         WM_GETMINMAXINFO => {
             if let Some((mw, mh, fr, composed, full, fixed)) = with(hwnd, |h| {
                 let fixed = h.core.app.fixed_size();
@@ -2563,6 +2582,20 @@ mod responsive_tile_tests {
 #[cfg(test)]
 mod popup_tests {
     use super::*;
+    #[test]
+    fn locked_popup_rejects_resize_but_preserves_position_and_flags() {
+        let mut pos = WINDOWPOS { x: -720, y: 120, flags: SWP_NOACTIVATE, ..Default::default() };
+        for (w, h) in [(1, 1), (1920, 1080), (452, 433), (451, 432)] {
+            (pos.cx, pos.cy) = (w, h);
+            lock_popup_size(&mut pos, (452, 432));
+            assert_eq!((pos.cx, pos.cy), (452, 432));
+            assert_eq!((pos.x, pos.y, pos.flags), (-720, 120, SWP_NOACTIVATE));
+        }
+        pos.flags = SWP_NOSIZE;
+        lock_popup_size(&mut pos, (678, 648));
+        assert_eq!((pos.cx, pos.cy), (452, 432));
+    }
+
     #[test]
     fn fixed_popup_redraw_matches_initial_placement() {
         let work = RECT { left: -1024, top: 0, right: 0, bottom: 700 };
