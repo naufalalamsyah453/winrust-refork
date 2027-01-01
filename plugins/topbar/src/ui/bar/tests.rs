@@ -28,6 +28,7 @@ fn view(apps: usize) -> View {
         desk_on: false,
         mon: Vec::new(),
         mon_graph: false,
+        has_overflow: true,
         tray2: false,
         blink: Vec::new(),
     }
@@ -603,6 +604,14 @@ fn a_lighter_bar_shows_the_chosen_tray_icons_and_an_arrow_before_its_clock_when_
     let mut g = Gfx::new(1.0).expect("the renderer");
     let sh = shape(Style::Classic, Side::Bottom, 1);
     let icons = |n: usize| vec![HICON(std::ptr::null_mut()); n];
+    for n in [0, 2] {
+        for overflow in [false,true] {
+            let main = View { tray: icons(n), has_overflow: overflow, ..view(3) };
+            let l = layout(&mut g, &main, &sh, sh.thick, Some(1440.), 0.);
+            assert_eq!(l.rect_of(TAPP).is_some(), overflow);
+            assert_eq!(l.rect_of(TAPP+1).is_some(), n>0);
+        }
+    }
     let lighter = |tray2: bool, n: usize| View { full: false, tray2, tray: icons(n), screen: (1920.0, 1080.0), ..view(3) };
     let lay = layout(&mut g, &lighter(true, 3), &sh, sh.thick, Some(1920.0), 0.0);
     let x = |k: i32| lay.rect_of(k).unwrap_or_else(|| panic!("{k}")).x;

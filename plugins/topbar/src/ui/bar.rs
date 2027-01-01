@@ -225,6 +225,8 @@ pub struct View {
     pub apps: Vec<AppView>,
     /// Tray icons kept on the bar.
     pub tray: Vec<HICON>,
+    /// Only entries that remain in the main tray flyout need the arrow.
+    pub has_overflow: bool,
     /// Battery percent and whether it is charging.
     pub battery: Option<(i32, bool)>,
     /// Windows' animation effects are on: what moves by itself for hours (the bars of a charging battery) may.
@@ -458,12 +460,14 @@ fn groups(g: &mut Gfx, v: &View, sh: &Shape, app_main: Option<f32>, clock_extra:
         right.push(rsep());
     }
     if v.full {
-        right.push(b(Kind::Chevron, TAPP, 0, 32.0, 40.0, 36.0));
+        if v.has_overflow {
+            right.push(b(Kind::Chevron, TAPP, 0, 32.0, 40.0, 36.0));
+        }
         for i in 0..v.tray.len() {
             right.push(b(Kind::Tray, TAPP + i as i32 + 1, i, 32.0, 40.0, 36.0));
         }
         if v.buttons[3] { right.push(b(Kind::Lang, LANG, 0, (lang_w + 20.0).max(46.0), 40.0, 36.0)); }
-        right.push(rsep());
+        if v.has_overflow || !v.tray.is_empty() || v.buttons[3] { right.push(rsep()); }
         let qs_len = 24.0 + 18.0 * n_qs as f32 + 12.0 * (n_qs - 1) as f32;
         right.push(b(Kind::Qs, SYS_GRP, 0, qs_len, 40.0, 16.0 + 18.0 * n_qs as f32 + 8.0 * (n_qs - 1) as f32));
         if v.buttons[4] || v.buttons[5] { right.push(rsep()); }

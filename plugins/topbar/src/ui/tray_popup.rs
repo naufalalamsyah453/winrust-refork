@@ -65,6 +65,11 @@ impl Content for TrayPanel {
         self.size
     }
 
+    fn tick(&mut self, _age: u64, cx: &mut Cx) {
+        // The last program may quit while this flyout is open.
+        if self.cells.is_empty() { cx.close(); }
+    }
+
     fn resized(&mut self, _g: &mut Gfx, _now: u64) -> Option<(f32, f32)> {
         // the icons come and go while the panel is open (a program starts, a middle click moves one to the bar): the box follows
         self.cells = (self.read)();

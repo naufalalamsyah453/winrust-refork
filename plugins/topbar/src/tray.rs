@@ -369,6 +369,8 @@ pub(crate) fn toggle_shown(key: &str) {
     }
     let _ = std::fs::write(appdata_file("topbar-tray.txt"), cur.join("\n"));
     SHOWN.set(Some(cur));
+    // SAFETY: invalidate our own bars after the selection is committed.
+    unsafe { bars::invalidate_all() };
 }
 
 /// What a list says of a tray icon: its own hint (the first line that says something), else `name`.
@@ -400,8 +402,6 @@ pub(crate) unsafe fn tray_list() {
     menus::tray_menu(items, a, move |i| {
         if let Some(k) = keys.get(i) {
             toggle_shown(k);
-            // SAFETY: invalidating our own bar windows.
-            unsafe { bars::invalidate_all() };
         }
     });
 }
@@ -559,8 +559,8 @@ fn panel_click(token: usize, b: ui::panel::Button, cell: (i32, i32, i32, i32)) {
     unsafe {
         if moves_icon(b == Button::Middle, b == Button::Left, GetAsyncKeyState(VK_CONTROL as i32) < 0) {
             toggle_shown(&key);
-            bars::invalidate_all(); // the bar has it at once
-            return ui::panel::refresh(); // and the panel closes the gap it left
+            if over_idx().is_empty() { return ui::panel::close(); }
+            return ui::panel::refresh();
         }
         PANEL_CLICK.set((t.0 as usize, t.1, cell)); // before the click: the program asks where the icon is as it opens its menu
         // the program takes the focus for its menu or window: the panel is lent to it instead of closing on that
@@ -574,6 +574,7 @@ fn panel_click(token: usize, b: ui::panel::Button, cell: (i32, i32, i32, i32)) {
 /// The arrow on the bar was clicked: open the panel of hidden icons, or close it.
 pub(crate) unsafe fn tray_toggle() {
     ui::panel::toggle(ui::panel::Id::Tray, || {
+        if over_idx().is_empty() { return None; }
         let a = anchor(TAPP)?;
         Some((Box::new(ui::tray_popup::TrayPanel::new(panel_cells, panel_click)), a))
     });
@@ -613,6 +614,22 @@ mod tests {
         assert_eq!(rect_reply(1, (-5, 2, 0, 0)), 0xfffb | 2 << 16);
     }
 
+    #[test]
+    fn overflow_excludes_hidden_and_promoted_icons() {
+        let icon = |key: &str, hidden: bool| TIcon {
+            hwnd: null_mut(), uid: 1, guid: [0;16], icon: null_mut(), cb: 0, ver: 0,
+            hidden, tip: String::new(), key: key.into(), exe: String::new(), changed: [0;3],
+        };
+        let old = TAPPS.replace(vec![icon("a",false),icon("b",true)]);
+        let saved = SHOWN.replace(None);
+        assert_eq!(over_idx(), [0]);
+        SHOWN.set(Some(vec!["a".into()]));
+        assert!(over_idx().is_empty());
+        TAPPS.with_borrow_mut(|t| t[1].hidden=false);
+        assert_eq!(over_idx(), [1]);
+        TAPPS.set(old);
+        SHOWN.set(saved);
+    }
     #[test]
     fn a_tray_icon_moves_on_a_middle_click_or_ctrl_and_left() {
         assert!(moves_icon(true, false, false) && moves_icon(true, false, true));

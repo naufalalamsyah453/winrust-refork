@@ -100,6 +100,7 @@ unsafe fn build_view(bar: &bars::BarCx) -> barui::View {
         full,
         op: i18n::style::bar_opacity() as f32 / 100.0,
         apps,
+        has_overflow: full && !over_idx().is_empty(),
         tray,
         battery: (bat >= 0).then_some((bat, ac)),
         effects: desks_slide::may_animate(),
