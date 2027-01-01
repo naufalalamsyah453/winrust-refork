@@ -10,7 +10,9 @@ pub enum Align {
     End,
 }
 
-/// One text style of the design: size in px, CSS weight, letter spacing in em, CSS `font-variant-numeric: tabular-nums`.
+/// One text style of the design: size in px, CSS weight, letter spacing in em, CSS `font-variant-numeric: tabular-nums`. Digits are
+/// tabular unless a style says otherwise: in Inter the proportional "1" is a third narrower than "0", so any number that changes
+/// (a count, a size, a percentage, a clock) would move the text around it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Font {
     pub size: f32,
@@ -39,7 +41,7 @@ pub fn family_name(name: &str) -> &'static str {
 impl Font {
     #[must_use]
     pub const fn new(size: f32, weight: u16) -> Self {
-        Self { size, weight, tracking: 0.0, tabular: false, family: None }
+        Self { size, weight, tracking: 0.0, tabular: true, family: None }
     }
 
     /// The same style set in an installed family.
@@ -53,11 +55,31 @@ impl Font {
         Self { tracking: em, ..self }
     }
 
-    /// Digits of one width, so a ticking clock does not jitter.
+    /// Digits of one width, so a ticking clock does not jitter (what every style has unless it is made [`Font::proportional`]).
     #[must_use]
     pub const fn tabular(self) -> Self {
         Self { tabular: true, ..self }
     }
+
+    /// Digits of their own widths, as a font draws running text.
+    #[must_use]
+    pub const fn proportional(self) -> Self {
+        Self { tabular: false, ..self }
+    }
+}
+
+/// `v` DIPs moved to the nearest whole device pixel at `scale` device pixels per DIP. Text that starts between two pixels is drawn with
+/// other coverage at each of them, so text that moves by fractions (a row that slides, a box that grows) shimmers; on a whole pixel
+/// it is drawn the same every time.
+#[must_use]
+pub fn snap_to_pixel(v: f32, scale: f32) -> f32 {
+    if scale > 0.0 { (v * scale).round() / scale } else { v }
+}
+
+/// How far a string whose first glyph would start at `origin` DIPs has to move to start on a whole device pixel.
+#[must_use]
+pub fn pixel_shift(origin: f32, scale: f32) -> f32 {
+    snap_to_pixel(origin, scale) - origin
 }
 
 /// The design's typeface, built in: a Latin + Cyrillic subset of Inter's variable font (SIL OFL 1.1, `fonts/OFL.txt`).
@@ -298,9 +320,18 @@ impl Canvas<'_> {
             return;
         }
         let Some(lay) = self.g.layout(s, f, r.w, r.h, align, trim) else { return };
+        // The first glyph starts on a whole device pixel: where it starts inside the box depends on the alignment and the width.
+        let left = if align == Align::Start {
+            0.0
+        } else {
+            let mut m = DWRITE_TEXT_METRICS::default();
+            // SAFETY: `lay` is live; `m` is a local out-param.
+            unsafe { lay.GetMetrics(&mut m).map_or(0.0, |()| m.left) }
+        };
+        let x = r.x + pixel_shift(r.x + left, self.g.scale);
         let (rt, b) = (self.rt(), self.brush(c));
         // SAFETY: drawing inside BeginDraw/EndDraw.
-        unsafe { rt.DrawTextLayout(Vector2 { X: r.x, Y: r.y }, &lay, &b, D2D1_DRAW_TEXT_OPTIONS(4)) };
+        unsafe { rt.DrawTextLayout(Vector2 { X: x, Y: r.y }, &lay, &b, D2D1_DRAW_TEXT_OPTIONS(4)) };
     }
 }
 
@@ -358,7 +389,7 @@ impl Canvas<'_> {
         let Some(lay) = self.g.wrapped(s, f, r.w, line, max) else { return };
         let (rt, b) = (self.rt(), self.brush(c));
         // SAFETY: drawing inside BeginDraw/EndDraw.
-        unsafe { rt.DrawTextLayout(Vector2 { X: r.x, Y: r.y }, &lay, &b, windows::Win32::Graphics::Direct2D::D2D1_DRAW_TEXT_OPTIONS_CLIP) };
+        unsafe { rt.DrawTextLayout(Vector2 { X: snap_to_pixel(r.x, self.g.scale), Y: r.y }, &lay, &b, windows::Win32::Graphics::Direct2D::D2D1_DRAW_TEXT_OPTIONS_CLIP) };
     }
 }
 

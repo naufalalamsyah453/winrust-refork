@@ -290,3 +290,51 @@ fn a_texture_written_on_a_second_device_is_drawn_with_the_same_pixels() {
     g.paint(&mut s, 2 * W as i32, 2 * H as i32, |c| c.picture_in(pic.as_ref().expect("picture"), Rect::new(0.0, 0.0, 2.0 * W as f32, 2.0 * H as f32), 0.0, 1.0, Sample::Nearest)).expect("a frame");
     assert_eq!(s.pixels()[4 * W as usize + 2], px(1, 1), "drawn twice as big, still the same texture");
 }
+
+#[test]
+fn a_position_snaps_to_the_nearest_whole_device_pixel() {
+    assert_eq!(snap_to_pixel(10.2, 1.0), 10.0);
+    assert_eq!(snap_to_pixel(10.6, 1.0), 11.0);
+    // at 150 % a device pixel is two thirds of a DIP
+    for v in [10.0_f32, 10.1, 10.33, 10.5, 10.7, 99.99] {
+        let p = snap_to_pixel(v, 1.5) * 1.5;
+        assert!((p - p.round()).abs() < 1e-3, "{v} -> {p} is not a whole pixel");
+        assert!((snap_to_pixel(v, 1.5) - v).abs() <= 1.0 / 3.0 + 1e-4, "{v} moved by more than half a pixel");
+    }
+    assert_eq!(snap_to_pixel(snap_to_pixel(10.37, 1.25), 1.25), snap_to_pixel(10.37, 1.25), "snapping twice changes nothing");
+    assert_eq!(snap_to_pixel(10.37, 0.0), 10.37, "no scale, no change");
+    assert!((pixel_shift(10.3, 1.0) + 0.3).abs() < 1e-5 && (pixel_shift(10.7, 1.0) - 0.3).abs() < 1e-5);
+    assert_eq!(pixel_shift(12.0, 1.0), 0.0);
+}
+
+#[test]
+fn every_style_has_digits_of_one_width_unless_it_asks_for_its_own() {
+    assert!(Font::new(13.0, 400).tabular);
+    assert!(!Font::new(13.0, 400).proportional().tabular);
+    assert!(Font::new(13.0, 400).proportional().tabular().tabular);
+    // the design's font: "1" is a third narrower than "0" as drawn in running text, and the same width with tabular figures
+    let mut g = gfx();
+    let w = |g: &mut Gfx, s: &str, f: Font| g.measure(s, f);
+    for weight in [400, 600] {
+        let f = Font::new(13.0, weight);
+        let (zeros, ones, eights) = (w(&mut g, "0000", f), w(&mut g, "1111", f), w(&mut g, "8888", f));
+        assert!((zeros - ones).abs() < 0.01 && (zeros - eights).abs() < 0.01, "weight {weight}: {zeros} {ones} {eights}");
+        let (pz, po) = (w(&mut g, "0000", f.proportional()), w(&mut g, "1111", f.proportional()));
+        assert!(pz - po > 2.0, "weight {weight}: proportional digits differ in width ({pz} vs {po}), so the font takes the feature");
+    }
+}
+
+#[test]
+fn a_box_that_moves_inside_one_pixel_draws_its_text_the_same() {
+    let mut g = gfx();
+    let draw = |g: &mut Gfx, x: f32| {
+        let mut s = Surface::new();
+        g.paint(&mut s, 120, 24, |c| c.text("1,234 files", Rect::new(x, 0.0, 100.0, 24.0), Font::new(13.0, 400), Rgba::pure_white(1.0), Align::Start)).expect("a frame");
+        s.pixels().to_vec()
+    };
+    let at = draw(&mut g, 10.0);
+    assert!(at.iter().any(|&p| p >> 24 != 0), "something was drawn");
+    assert!(at == draw(&mut g, 10.2) && at == draw(&mut g, 10.4), "the same pixels for 10.0, 10.2 and 10.4");
+    assert!(draw(&mut g, 10.6) == draw(&mut g, 11.0), "10.6 is the pixel 11");
+    assert!(at != draw(&mut g, 11.0), "and a whole pixel further is another picture");
+}
