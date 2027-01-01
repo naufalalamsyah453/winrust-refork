@@ -52,6 +52,7 @@
 
 | Milestone | Scope |
 | --- | --- |
+| v0.8.96 | Fix: one empty frame when a transparent window is restored from its taskbar icon; fix: a flash of another window when the WinRust file picker closes. |
 | v0.8.95 | WinRust fallback menus for desktop icons and the Recycle Bin. |
 | v0.8.94 | Graphical checkboxes, radio buttons and navigation icons in WinRust utilities. |
 | v0.8.93 | Keep the Alt+Tab switcher open while Alt is held in elevated WinRust windows. |
@@ -106,6 +107,11 @@
 | [v0.8.38](https://github.com/naufalalamsyah453/winrust-refork/releases/tag/v0.8.38) | Administration, interactive DxDiag routing, standard file dialog assistance and multiselect. |
 | [v0.8.37](https://github.com/naufalalamsyah453/winrust-refork/releases/tag/v0.8.37) | Published from [PR #3](https://github.com/naufalalamsyah453/winrust-refork/pull/3). P0 baseline and the P1 features below. |
 | Next | Desktop checks of the COM file picker (events, customization), P3 and wider picker compatibility. Third-party notifications remain deferred. |
+
+### Changes in v0.8.96
+
+- **Empty frame after restoring a transparent window.** The live picture that covers the window during the restore animation was dropped as soon as the window was visible, but a transparent window has not always presented its first frame by then: one frame showed nothing. The picture now stays for up to 70 ms (a few frames) more.
+- **Flash of another window when the file picker closes (probable cause, not confirmed on a desktop).** After the application's dialog closed, the helper looked for it every 25 ms (and a sleep is at least one 15 ms timer tick), so for a moment the system activated the next window in the stack before the focus went back. The helper now polls without sleeping for the first 300 ms.
 
 ### Changes in v0.8.95
 
