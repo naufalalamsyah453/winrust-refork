@@ -610,6 +610,8 @@ pub(crate) unsafe fn alt_close() {
 
 /// Alt released: switch to the selected window (restored if minimized), or to the desktop. Esc: just close.
 pub(crate) unsafe fn alt_done(cancel: bool) {
+    HOST_SWITCH_OWNER.store(0,Relaxed);
+    KillTimer(BAR.load(Relaxed) as HWND,HOST_SWITCH_TIMER);
     panel::close_id(Id::Switch, true);
     let bar = BAR.load(Relaxed) as HWND;
     KillTimer(bar, SW_CLIP_TIMER);

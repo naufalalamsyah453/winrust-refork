@@ -7,6 +7,7 @@ pub(crate) const TAG: u32 = 0x57434150;
 // focused window can take this path. The hook normally consumes the chord.
 pub const START_KEY: u32 = WM_APP + 10;
 pub const SNIP_KEY: u32 = WM_APP + 13;
+pub const SWITCH_END: u32 = WM_APP + 12;
 pub const SWITCH_KEY: u32 = WM_APP + 11;
 pub const RUN_KEY: u32 = WM_APP + 129;
 

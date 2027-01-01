@@ -1202,14 +1202,47 @@ fn cursor_handle(c: Cursor) -> HCURSOR {
 // An elevated foreground host can receive Alt+Tab when the normal shell
 // hook cannot. Install only for its active lifetime. No other keys are routed.
 thread_local! {
+    static SWITCH_BAR: std::cell::Cell<HWND> = const {std::cell::Cell::new(null_mut())};
     static SWITCH_HOOK: std::cell::Cell<(HWND,HHOOK)> = const {std::cell::Cell::new((null_mut(),null_mut()))};
+}
+
+// Only the elevated window that started this sequence knows whether Alt
+// was released. Tab-up and Shift-up must leave the switcher open.
+fn switch_end(vk:u32, down:bool) -> Option<bool> {
+    match (vk,down) {
+        (0x12 | 0xa4 | 0xa5,false) | (0x0d,true)=>Some(false),
+        (0x1b,true)=>Some(true),
+        _=>None,
+    }
+}
+
+#[test]
+fn hold_alt_across_multiple_tabs_and_direction_changes() {
+    for key in [0x12,0xa4,0xa5] {
+        for vk in [key,9,0x10,9,0x10,9] {
+            assert_eq!(switch_end(vk,true),None);
+            if vk!=key {assert_eq!(switch_end(vk,false),None);}
+        }
+        assert_eq!(switch_end(key,false),Some(false));
+    }
+    assert_eq!(switch_end(0x1b,true),Some(true));
+    assert_eq!(switch_end(0x0d,true),Some(false));
+}
+
+fn end_host_switch(owner:HWND,cancel:bool) -> bool {
+    let bar=SWITCH_BAR.with(|s|s.replace(null_mut()));
+    // SAFETY: scalar message sent only to the bar that accepted this sequence.
+    !bar.is_null() && unsafe {
+        PostMessageW(bar,crate::window_menu::SWITCH_END,cancel as usize,owner as isize)!=0
+    }
 }
 
 fn switch_hook(hwnd:HWND,active:bool) {
     SWITCH_HOOK.with(|state| {
         let (owner,hook)=state.get();
-        if !active && owner!=hwnd {return}
+        if (!active && owner!=hwnd) || (active && owner==hwnd && !hook.is_null()) {return}
         if !hook.is_null() {
+            end_host_switch(owner,true);
             state.set((null_mut(),null_mut()));
             // SAFETY: this thread installed the hook and owns its handle.
             unsafe {UnhookWindowsHookEx(hook);}
@@ -1225,15 +1258,23 @@ fn switch_hook(hwnd:HWND,active:bool) {
 unsafe extern "system" fn switch_tab(n:i32,wp:WPARAM,lp:LPARAM)->LRESULT {
     // SAFETY: for HC_ACTION Windows provides KBDLLHOOKSTRUCT for this call only.
     unsafe {
-        if n==0 && matches!(wp as u32,WM_SYSKEYDOWN|WM_KEYDOWN) && lp!=0 {
+        if n==0 && lp!=0 {
             let key=&*(lp as *const KBDLLHOOKSTRUCT);
-            if key.vkCode==9 && key.flags & (LLKHF_ALTDOWN|LLKHF_INJECTED)==LLKHF_ALTDOWN
+            let down=matches!(wp as u32,WM_SYSKEYDOWN|WM_KEYDOWN);
+            if key.flags & LLKHF_INJECTED==0 && SWITCH_BAR.with(|s| !s.get().is_null())
+                && let Some(cancel)=switch_end(key.vkCode,down) {
+                let owner=SWITCH_HOOK.with(|s|s.get().0);
+                // Always pass the real Alt release through to clear keyboard state.
+                if end_host_switch(owner,cancel) && down {return 1;}
+            }
+            if down && key.vkCode==9 && key.flags & (LLKHF_ALTDOWN|LLKHF_INJECTED)==LLKHF_ALTDOWN
                 && GetAsyncKeyState(VK_CONTROL as i32)>=0 {
                 let owner=SWITCH_HOOK.with(|s|s.get().0);
                 if !owner.is_null() && owner==GetForegroundWindow() {
                     let bar=FindWindowW(windows::core::w!("topbar").0,null());
                     let back=GetAsyncKeyState(VK_SHIFT as i32)<0;
-                    if !bar.is_null() && PostMessageW(bar,crate::window_menu::SWITCH_KEY,back as usize,1)!=0 {
+                    if !bar.is_null() && PostMessageW(bar,crate::window_menu::SWITCH_KEY,back as usize,owner as isize)!=0 {
+                        SWITCH_BAR.with(|s|s.set(bar));
                         return 1;
                     }
                 }
@@ -1253,6 +1294,9 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
         });
         return 0;
     }
+    // A normal key-up also covers a hook removed during a long UI stall.
+    if matches!(msg,WM_KEYUP|WM_SYSKEYUP) && matches!(wp,0x12|0xa4|0xa5)
+        && SWITCH_HOOK.with(|s|s.get().0==hwnd) {end_host_switch(hwnd,false);}
     if msg==WM_ACTIVATE {switch_hook(hwnd,(wp & 0xffff) as u32!=WA_INACTIVE);}
     if msg==WM_DESTROY {switch_hook(hwnd,false);}
     if msg == WM_KILLFOCUS || (msg == WM_ACTIVATE && (wp & 0xffff) as u32 == WA_INACTIVE) {

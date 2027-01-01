@@ -329,17 +329,27 @@ unsafe fn bar_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
             start_toggle();
         }
         ALT_TAB => {
-            if lp==1 { SWITCHING.store(true, Relaxed); }
+            if lp!=0 {
+                if IsWindow(lp as HWND)==0 {return 0}
+                HOST_SWITCH_OWNER.store(lp,Relaxed);
+                SWITCHING.store(true, Relaxed);
+            }
             alt_tab(wp==1);
-            if lp==1 && SWITCHING.load(Relaxed) {
-                // The initiating window might stay elevated through Alt release.
-                SetTimer(hwnd,HOST_SWITCH_TIMER,25,None);
+            if lp!=0 {
+                if SWITCHING.load(Relaxed) {
+                    SetTimer(hwnd,HOST_SWITCH_TIMER,250,None);
+                } else {HOST_SWITCH_OWNER.store(0,Relaxed);}
             }
         }
         WM_TIMER if wp==HOST_SWITCH_TIMER => {
-            if !SWITCHING.load(Relaxed) || GetAsyncKeyState(VK_MENU as i32)>=0 {
+            // Watch for a crashed owner only. A lower-integrity topbar can
+            // see zero for GetAsyncKeyState even while Alt is held.
+            let owner=HOST_SWITCH_OWNER.load(Relaxed);
+            if owner==0 || !SWITCHING.load(Relaxed) {
                 KillTimer(hwnd,HOST_SWITCH_TIMER);
-                if SWITCHING.swap(false,Relaxed) {alt_done(false);}
+            } else if IsWindow(owner as HWND)==0 {
+                SWITCHING.store(false,Relaxed);
+                alt_done(true);
             }
         }
         WIN_NUM => win_num(wp),
@@ -357,6 +367,11 @@ unsafe fn bar_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
         IME_MODE_CHANGED => repaint_if_changed(hwnd, false), // the language button of every bar says the new mode
         snapshots::SNAPSHOT => snapshots::take_done(),
         notify::APP_NAME => notify::names_done(),
+        ALT_UP if lp!=0 => {
+            if lp==HOST_SWITCH_OWNER.load(Relaxed) && SWITCHING.swap(false,Relaxed) {
+                alt_done(wp==1);
+            }
+        }
         ALT_UP if wp == 2 => alt_close(),
         ALT_UP => alt_done(wp == 1),
         capture_menu::OPEN_FRAME => capture_menu::open(wp as HWND,lp),
