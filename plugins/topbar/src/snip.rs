@@ -108,6 +108,32 @@ fn send(c: Cmd) {
     }
 }
 
+fn frame_size(data:&[u8])->Option<(i32,i32)> {
+    let w=i32::from_le_bytes(data.get(..4)?.try_into().ok()?);
+    let h=i32::from_le_bytes(data.get(4..8)?.try_into().ok()?);
+    if !(2..=16384).contains(&w) || !(2..=16384).contains(&h) {return None}
+    let count=w as usize*h as usize;
+    (count<=winrust_ui::window_menu::FRAME_LIMIT && data.len()==8+count*4).then_some((w,h))
+}
+
+pub fn accept_frame(data:&[u8])->bool {
+    let Some(size)=frame_size(data) else{return false};
+    let pixels:Vec<u32>=data[8..].as_chunks::<4>().0.iter().map(|p|u32::from_le_bytes(*p)|0xff00_0000).collect();
+    send(Cmd::Run(Box::new(move |host|host.owner_frame(pixels,size))));
+    true
+}
+
+#[test]
+fn owner_frame_validates_exact_pixel_count() {
+    let mut bytes=vec![0u8;24];
+    bytes[0]=2;bytes[4]=2;
+    assert_eq!(frame_size(&bytes),Some((2,2)));
+    assert_eq!(frame_size(&bytes[..23]),None);
+    bytes[3]=255;
+    assert_eq!(frame_size(&bytes),None);
+    assert_eq!(frame_size(&[]),None);
+}
+
 pub fn capture_window(hwnd: isize, record: bool) {
     send(Cmd::Run(Box::new(move |h| unsafe { h.capture_window(hwnd,record) })));
 }

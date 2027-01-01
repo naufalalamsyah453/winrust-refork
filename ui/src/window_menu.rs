@@ -7,6 +7,7 @@ pub(crate) const TAG: u32 = 0x57434150;
 // focused window can take this path. The hook normally consumes the chord.
 pub const START_KEY: u32 = WM_APP + 10;
 pub const SNIP_KEY: u32 = WM_APP + 13;
+pub const SWITCH_KEY: u32 = WM_APP + 11;
 pub const RUN_KEY: u32 = WM_APP + 129;
 
 #[derive(Default)]
@@ -55,12 +56,15 @@ fn shortcut_release_never_opens_start_after_a_chord() {
     }
 }
 
+pub const OWNER_SHOT: u32 = WM_APP + 130;
 pub const REQUEST: u32 = WM_APP + 126;
 pub const RECORD: usize = 1;
 pub const SHOT: usize = 2;
 pub const PRIVACY: usize = 3;
 const HIDDEN: windows_sys::core::PCWSTR = windows::core::w!("WinRust.CaptureExcluded").0;
-const REQUESTED: windows_sys::core::PCWSTR = windows::core::w!("WinRust.CaptureRequest").0;
+pub const FRAME_TAG: usize = 0x57525346;
+pub const FRAME_LIMIT: usize = 4096 * 4096;
+pub(crate) const REQUESTED: windows_sys::core::PCWSTR = windows::core::w!("WinRust.CaptureRequest").0;
 
 pub fn excluded(window: isize) -> bool {
     // SAFETY: both queries only inspect the supplied window.

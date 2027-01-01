@@ -758,6 +758,7 @@ impl Host {
     /// What the app asked of the window during a call, then the frame it needs.
     pub(crate) fn settle(&mut self) -> Vec<Deferred> {
         let mut later = Vec::new();
+        if std::mem::take(&mut self.core.shot_pending) { later.push(Deferred::Shot); }
         if let Some(on) = self.core.pin_pending.take() { later.push(Deferred::Pin(on)); }
         if let Some(hide) = self.core.privacy_pending.take() { later.push(Deferred::Privacy(hide)); }
         for r in self.core.take_host() {
@@ -973,6 +974,7 @@ unsafe fn copydata_payload<'a>(cds: *const COPYDATASTRUCT) -> Option<(usize, &'a
 
 /// What must be done once the host is not borrowed: calls that send messages to the window itself.
 pub(crate) enum Deferred {
+    Shot,
     Pin(bool),
     Privacy(bool),
     Close,
@@ -1035,11 +1037,61 @@ fn refresh_privacy_placement(hwnd: HWND) {
     }
 }
 
+// Render only our client, after the caption menu has closed. No desktop pixels
+// and no requirement that an unelevated bar can print an elevated window.
+fn owner_shot(hwnd: HWND) -> bool {
+    use crate::window_menu::{FRAME_LIMIT, FRAME_TAG, REQUESTED, SHOT, excluded};
+    let (w,h)=client_px(hwnd);
+    if w<2 || h<2 || i64::from(w)*i64::from(h)>FRAME_LIMIT as i64 || excluded(hwnd as isize) {return false}
+    let bar=winrust_common::deskmenu::bar();
+    if bar.is_null(){return false}
+    // Never send pixels to another program merely claiming the topbar class.
+    let mut pid=0;
+    unsafe {GetWindowThreadProcessId(bar,&mut pid);}
+    let Some(expected)=winrust_common::installed(r"topbar\topbar.exe") else{return false};
+    if !winrust_common::proc::exe_path(pid).is_some_and(|p|p.eq_ignore_ascii_case(&expected.to_string_lossy())) {return false}
+    let Some(mut frame)=with(hwnd, |host| {
+        let mut surface=Surface::new();
+        let core=&mut host.core;
+        host.gfx.paint(&mut surface,w,h,|c|core.draw(c,anim::now_ms())).ok()?;
+        let px=surface.pixels();
+        if px.len()!=(w*h) as usize {return None}
+        let mut data=Vec::with_capacity(px.len()+2);
+        data.extend([w as u32,h as u32]);
+        data.extend_from_slice(px);
+        Some(data)
+    }).flatten() else{return false};
+    // SAFETY: synchronous, bounded WM_COPYDATA. Windows copies the buffer
+    // during the call. The receiver checks foreground and pending action.
+    unsafe {
+        if GetForegroundWindow()!=hwnd {SetForegroundWindow(hwnd);}
+        let mut current=0;
+        GetWindowThreadProcessId(bar,&mut current);
+        if current!=pid || GetForegroundWindow()!=hwnd || excluded(hwnd as isize)
+            || SetPropW(hwnd,REQUESTED,SHOT as _)==0 {return false}
+        let packet=COPYDATASTRUCT{dwData:FRAME_TAG,cbData:(frame.len()*4) as u32,lpData:frame.as_mut_ptr().cast()};
+        let mut accepted=0;
+        SendMessageTimeoutW(bar, WM_COPYDATA, hwnd as usize, (&raw const packet) as isize,
+            SMTO_BLOCK|SMTO_ABORTIFHUNG, 650, &mut accepted);
+        RemovePropW(hwnd,REQUESTED);
+        accepted==1
+    }
+}
+
 fn run_deferred(hwnd: HWND, later: Vec<Deferred>) {
     for d in later {
         // SAFETY: calls on our own window, made with no borrow of the host held (they send it messages).
         unsafe {
             match d {
+                Deferred::Shot => {
+                    if !owner_shot(hwnd) {
+                        // Older bars only understand the window-handle request.
+                        event(hwnd, |h| {
+                            h.core.retry_window_shot();
+                            None
+                        });
+                    }
+                }
                 Deferred::Pin(on) => {
                     let ok = crate::window_menu::set_pinned(hwnd as isize, on);
                     event(hwnd, |h| {
@@ -1147,6 +1199,50 @@ fn cursor_handle(c: Cursor) -> HCURSOR {
     if c == Cursor::Hidden { null_mut() } else { unsafe { LoadCursorW(null_mut(), cursor_id(c)) } }
 }
 
+// An elevated foreground host can receive Alt+Tab when the normal shell
+// hook cannot. Install only for its active lifetime. No other keys are routed.
+thread_local! {
+    static SWITCH_HOOK: std::cell::Cell<(HWND,HHOOK)> = const {std::cell::Cell::new((null_mut(),null_mut()))};
+}
+
+fn switch_hook(hwnd:HWND,active:bool) {
+    SWITCH_HOOK.with(|state| {
+        let (owner,hook)=state.get();
+        if !active && owner!=hwnd {return}
+        if !hook.is_null() {
+            state.set((null_mut(),null_mut()));
+            // SAFETY: this thread installed the hook and owns its handle.
+            unsafe {UnhookWindowsHookEx(hook);}
+        }
+        if active && winrust_common::proc::elevated() {
+            // SAFETY: the callback is in our executable and runs on this UI thread.
+            let hook=unsafe {SetWindowsHookExW(WH_KEYBOARD_LL,Some(switch_tab),GetModuleHandleW(null()),0)};
+            if !hook.is_null(){state.set((hwnd,hook));}
+        }
+    });
+}
+
+unsafe extern "system" fn switch_tab(n:i32,wp:WPARAM,lp:LPARAM)->LRESULT {
+    // SAFETY: for HC_ACTION Windows provides KBDLLHOOKSTRUCT for this call only.
+    unsafe {
+        if n==0 && matches!(wp as u32,WM_SYSKEYDOWN|WM_KEYDOWN) && lp!=0 {
+            let key=&*(lp as *const KBDLLHOOKSTRUCT);
+            if key.vkCode==9 && key.flags & (LLKHF_ALTDOWN|LLKHF_INJECTED)==LLKHF_ALTDOWN
+                && GetAsyncKeyState(VK_CONTROL as i32)>=0 {
+                let owner=SWITCH_HOOK.with(|s|s.get().0);
+                if !owner.is_null() && owner==GetForegroundWindow() {
+                    let bar=FindWindowW(windows::core::w!("topbar").0,null());
+                    let back=GetAsyncKeyState(VK_SHIFT as i32)<0;
+                    if !bar.is_null() && PostMessageW(bar,crate::window_menu::SWITCH_KEY,back as usize,1)!=0 {
+                        return 1;
+                    }
+                }
+            }
+        }
+        CallNextHookEx(null_mut(),n,wp,lp)
+    }
+}
+
 unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     let now = anim::now_ms();
     if msg == style::msg() {
@@ -1157,6 +1253,8 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
         });
         return 0;
     }
+    if msg==WM_ACTIVATE {switch_hook(hwnd,(wp & 0xffff) as u32!=WA_INACTIVE);}
+    if msg==WM_DESTROY {switch_hook(hwnd,false);}
     if msg == WM_KILLFOCUS || (msg == WM_ACTIVATE && (wp & 0xffff) as u32 == WA_INACTIVE) {
         with(hwnd, |h| h.shell_keys=Default::default());
     }
@@ -1175,6 +1273,18 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
                 }
             }
         }
+    }
+    if msg == crate::window_menu::OWNER_SHOT {
+        let bar=winrust_common::deskmenu::bar();
+        // Reply before drawing. The taskbar must be free to receive the frame.
+        unsafe {
+            if bar.is_null() || lp!=bar as isize || GetPropW(bar,wide("WinRust.ShotTarget").as_ptr())!=hwnd
+                || IsIconic(hwnd)!=0 || crate::window_menu::excluded(hwnd as isize) {return 0}
+            if with(hwnd,|h| h.core.shot_pending=true).is_none(){return 0}
+            ReplyMessage(1);
+        }
+        event(hwnd, |_| None);
+        return 1;
     }
     if msg == crate::window_menu::SET_PRIVACY {
         // Accept only a live taskbar command naming this window and the desired state.

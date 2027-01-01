@@ -167,7 +167,7 @@ fn disks(v: &mut View, c: &mut Canvas<'_>, f: &mut Frame<'_>, r: Rect) {
         return;
     }
     let inner = r.w - 40.0;
-    let content = 32.0 + v.layout.disks.iter().map(|d| 16.0 + HEAD_H + 12.0 + SEG_H + 8.0 + rows_height(d)).sum::<f32>() + 20.0;
+    let content = 32.0 + v.layout.disks.iter().map(|d| 28.0 + HEAD_H + 12.0 + SEG_H + 8.0 + rows_height(d)).sum::<f32>() + 20.0;
     let (layout, sel, busy, admin) = (&v.layout, v.sel, v.op.is_some(), v.admin);
     let create_ok = |p: &Part| layout.disk(p.key.disk).is_some_and(|d| rules::check(Act::Create, p, d, admin).is_ok());
     scroll::scroll(c, f, ID_LEFT, r, &mut v.left, content, |c, f, view| {
@@ -175,7 +175,11 @@ fn disks(v: &mut View, c: &mut Canvas<'_>, f: &mut Frame<'_>, r: Rect) {
         let mut y = 32.0;
         let mut flat = 0usize;
         for (di, d) in layout.disks.iter().enumerate() {
-            y += 16.0;
+            y += 22.0;
+            // Keep the physical disk, map, volume rows and service partitions together.
+            let group_h = HEAD_H + 12.0 + SEG_H + 8.0 + rows_height(d) + 14.0;
+            let group = Rect::new(r.x + 8.0, view.at(y - 10.0), r.w - 16.0, group_h);
+            c.ring(group.inset(0.5), 12.0, 1.0, ink(0.22));
             head(c, d, Rect::new(r.x + 20.0, view.at(y), inner, HEAD_H));
             y += HEAD_H + 12.0;
             bar(c, f, d, Rect::new(r.x + 20.0, view.at(y), inner, SEG_H), flat, sel);
@@ -199,6 +203,7 @@ fn disks(v: &mut View, c: &mut Canvas<'_>, f: &mut Frame<'_>, r: Rect) {
                 svc_row(c, f, &svc, rr, ID_SVC + di as Id, on);
                 y += SVC_H;
             }
+            y += 6.0;
             flat += d.parts.len();
         }
     });

@@ -57,6 +57,17 @@ unsafe fn run(w: HWND, action: Action) {
         }
         Action::Record | Action::Shot if !excluded(w as isize) => {
             if IsIconic(w)!=0 { bring(w); }
+            if matches!(action,Action::Shot) && own_frame(w) {
+                let bar=BAR.load(Relaxed) as HWND;
+                let key=wide("WinRust.ShotTarget");
+                if SetPropW(bar,key.as_ptr(),w)!=0 {
+                    let mut accepted=0;
+                    SendMessageTimeoutW(w,winrust_ui::window_menu::OWNER_SHOT,0,bar as isize,
+                        SMTO_ABORTIFHUNG|SMTO_BLOCK,400,&mut accepted);
+                    RemovePropW(bar,key.as_ptr());
+                    if accepted==1 {return}
+                }
+            }
             snip::capture_window(w as isize,matches!(action,Action::Record));
         }
         _ => {}

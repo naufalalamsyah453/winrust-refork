@@ -575,6 +575,17 @@ impl Host {
         self.launch_rec(area,m,opts,thumb,None);
     }
 
+    pub(super) fn owner_frame(&self,pixels:Vec<u32>,size:(i32,i32)) {
+        if !can_open(Kind::Shot,self.starting.is_some(),self.count.is_some(),self.pick.is_some(),self.rec.is_some()) {
+            return outcome(Outcome::ShotFailed)
+        }
+        let mut opts=load_opts();
+        opts.kind=Kind::Shot;
+        opts.mode=Mode::Window;
+        // The accepted buffer was size checked before leaving WM_COPYDATA.
+        thread::spawn(move || unsafe {deliver_now(pixels,size,opts,false);});
+    }
+
     pub(super) unsafe fn capture_window(&mut self, hwnd: isize, record: bool) {
         let kind = if record { Kind::Rec } else { Kind::Shot };
         if !can_open(kind,self.starting.is_some(),self.count.is_some(),self.pick.is_some(),self.rec.is_some()) {

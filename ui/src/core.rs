@@ -196,6 +196,7 @@ pub struct Core {
     rehover_until: u64,
     cursor: Option<Cursor>,
     pub hwnd: isize,
+    pub(crate) shot_pending: bool,
     pub(crate) pin_pending: Option<bool>,
     pub(crate) pin_shown: bool,
     pub(crate) privacy_pending: Option<bool>,
@@ -230,6 +231,7 @@ impl Core {
             rehover_until: 0,
             cursor: None,
             hwnd: 0,
+            shot_pending: false,
             pin_pending: None,
             pin_shown: false,
             privacy_pending: None,
@@ -518,10 +520,19 @@ impl Core {
     // -----------------------------------------------------------------------------------------------------------------
     // the keyboard
 
+    pub(crate) fn retry_window_shot(&mut self) {
+        let mut cx=self.cx();
+        crate::window_menu::command(self.hwnd,crate::window_menu::SHOT,&mut cx);
+        self.finish(cx, crate::anim::now_ms());
+    }
+
     fn command(&mut self, tag: u32, choice: usize, now: u64) {
         let mut cx = self.cx();
         if tag == crate::window_menu::TAG {
-            if choice == crate::window_menu::PIN {
+            if choice == crate::window_menu::SHOT {
+                self.ov.close_menu();
+                self.shot_pending = true;
+            } else if choice == crate::window_menu::PIN {
                 self.pin_pending = Some(!crate::window_menu::pinned(self.hwnd));
             } else if choice == crate::window_menu::PRIVACY {
                 self.privacy_pending = Some(!crate::window_menu::hidden(self.hwnd));

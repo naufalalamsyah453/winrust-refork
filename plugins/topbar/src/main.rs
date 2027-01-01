@@ -173,7 +173,8 @@ const NO_WINDOW: u32 = 0x0800_0000;
 // hit-test keys (Start 0, app buttons >= 1, tray slots TAPP + n): see ui::bar::keys
 static HOOK_WIN_UP: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(u32::MAX);
 const WIN_START: u32 = winrust_ui::window_menu::START_KEY; // posted by the keyboard hook: Win key pressed alone
-const ALT_TAB: u32 = WM_APP + 11; // posted by the keyboard hook: Alt+Tab (wp 1 = Shift held: backwards)
+const HOST_SWITCH_TIMER: usize = 0x5741;
+const ALT_TAB: u32 = winrust_ui::window_menu::SWITCH_KEY; // posted by the keyboard hook: Alt+Tab (wp 1 = Shift held: backwards)
 const ALT_UP: u32 = WM_APP + 12; // posted by the keyboard hook: Alt released while switching (wp 1 = Esc: cancel)
 static SWITCHING: AtomicBool = AtomicBool::new(false); // Alt+Tab switcher open (the hook thread reads it)
 static FULLSCREEN: AtomicBool = AtomicBool::new(false);

@@ -195,6 +195,15 @@ unsafe fn bar_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
         ui::panel::open(content, a);
         return 1;
     }
+    if msg==WM_COPYDATA && lp!=0 {
+        // Windows supplies the structure and byte span for this synchronous message.
+        let frame=&*(lp as *const Cds);
+        if frame.dw==winrust_ui::window_menu::FRAME_TAG {
+            if frame.p.is_null() || frame.cb<12 || frame.cb as usize > (winrust_ui::window_menu::FRAME_LIMIT+2)*4
+                || !winrust_ui::window_menu::take_request(wp as isize,winrust_ui::window_menu::SHOT) {return 0}
+            return snip::accept_frame(std::slice::from_raw_parts(frame.p,frame.cb as usize)) as isize;
+        }
+    }
     if msg == WM_COPYDATA
         && let Some((tag, from, data)) = winrust_common::filemenu::copydata(wp, lp)
         && menus::is_rust_explorer(from)
@@ -319,7 +328,20 @@ unsafe fn bar_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
             ui::panel::forget_deact(); // a Win press right after Start closed (by losing the focus) must open it again
             start_toggle();
         }
-        ALT_TAB => alt_tab(wp == 1),
+        ALT_TAB => {
+            if lp==1 { SWITCHING.store(true, Relaxed); }
+            alt_tab(wp==1);
+            if lp==1 && SWITCHING.load(Relaxed) {
+                // The initiating window might stay elevated through Alt release.
+                SetTimer(hwnd,HOST_SWITCH_TIMER,25,None);
+            }
+        }
+        WM_TIMER if wp==HOST_SWITCH_TIMER => {
+            if !SWITCHING.load(Relaxed) || GetAsyncKeyState(VK_MENU as i32)>=0 {
+                KillTimer(hwnd,HOST_SWITCH_TIMER);
+                if SWITCHING.swap(false,Relaxed) {alt_done(false);}
+            }
+        }
         WIN_NUM => win_num(wp),
         WIN_X => start_menu(),
         WIN_V => {
