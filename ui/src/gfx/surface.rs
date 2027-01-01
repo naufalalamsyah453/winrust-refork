@@ -29,6 +29,7 @@ pub(super) struct Gpu {
 /// The DirectComposition surface of a window, and which window's visual shows it.
 pub(super) struct Comp {
     pub(super) surf: IDCompositionSurface,
+    pub(super) raster: ID2D1Bitmap1,
     pub(super) w: i32,
     pub(super) h: i32,
     // Actual painted viewport, independent of the reserved allocation.

@@ -9,7 +9,7 @@
 //!
 //! A [`Surface`] is one window's backing store, in one of two forms:
 //! * a DirectComposition surface ([`Surface::composed`], windows made with [`window_ex`]): D2D draws into it on the GPU,
-//!   [`Surface::present`] sets it as the window's visual with a whole-window opacity, and nothing is copied. Such a window has no
+//!   [`Surface::present`] sets it as the window's visual with a pixel-aligned GPU copy and whole-window opacity. Such a window has no
 //!   per-pixel hit test, so what must not catch the mouse is cut out of it with [`shape`] (a window region);
 //! * a 32-bit premultiplied DIB ([`Surface::new`]): the frame is drawn on the GPU, read back, and [`Surface::present`] hands it to
 //!   `UpdateLayeredWindow` (transparent pixels click through). `--render`, `--render-panel`, the screen grab behind a panel's
@@ -171,10 +171,8 @@ struct Device {
     /// What `ctx` targets between DIB frames: an off-screen target made from a context takes its pixel format from the
     /// context's target, so it must always have one.
     idle: ID2D1Bitmap1,
-    /// The context of the frame in progress: `ctx`, or the one a DirectComposition surface hands out.
+    /// The drawing context for both DIB and local composition rasters.
     cur: ID2D1DeviceContext,
-    /// Where the frame's origin is on its target (a DirectComposition surface sits somewhere inside a shared texture), DIPs.
-    base: Matrix3x2,
     brush: ID2D1SolidColorBrush,
     icons: HashMap<usize, ID2D1Bitmap>,
     shadows: HashMap<[u32; 6], (ID2D1Bitmap, f32)>,
@@ -319,7 +317,7 @@ impl Gfx {
                     },
                 )?;
                 ctx.SetTarget(&idle);
-                Device { epoch: d.epoch, cur: ctx.clone(), ctx, idle, base: Matrix3x2::identity(), brush, icons: HashMap::new(), shadows: HashMap::new(), retired: 0, grads: HashMap::new() }
+                Device { epoch: d.epoch, cur: ctx.clone(), ctx, idle, brush, icons: HashMap::new(), shadows: HashMap::new(), retired: 0, grads: HashMap::new() }
             };
             self.dev = Some(dev);
         }
@@ -352,7 +350,7 @@ impl Gfx {
         r
     }
 
-    /// A frame into the surface's DirectComposition texture: no copy at all.
+    /// Rasterize in local coordinates, then present at the compositor’s integer pixel offset.
     fn paint_comp(&mut self, surf: &mut Surface, w: i32, h: i32, bucket: bool, draw: impl FnOnce(&mut Canvas<'_>)) -> Result<()> {
         let d = dev()?;
         let epoch = self.device()?.epoch;
@@ -362,47 +360,61 @@ impl Gfx {
         if surf.comp.as_ref().is_none_or(|c| c.w != aw || c.h != ah || c.epoch != epoch) {
             // SAFETY: surface creation on the composition device.
             let s = unsafe { dc.CreateSurface(aw as u32, ah as u32, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_ALPHA_MODE_PREMULTIPLIED)? };
-            if let Some(old) = surf.comp.replace(Comp { surf: s, w: aw, h: ah, frame_size: (0, 0), epoch, bound: Cell::new(None) }) {
+            // Keep this target across redraws. Its DPI is 96 so the final blit
+            // is 1:1 even when the drawing context uses fractional scaling.
+            let props = D2D1_BITMAP_PROPERTIES1 {
+                pixelFormat: D2D1_PIXEL_FORMAT { format: DXGI_FORMAT_B8G8R8A8_UNORM, alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED },
+                dpiX: 96.0, dpiY: 96.0, bitmapOptions: D2D1_BITMAP_OPTIONS_TARGET,
+                ..Default::default()
+            };
+            let size = D2D_SIZE_U { width: aw as u32, height: ah as u32 };
+            // SAFETY: the bitmap belongs to the same device as the composition surface.
+            let raster = unsafe { self.device()?.ctx.CreateBitmap(size, None, 0, &props)? };
+            if let Some(old) = surf.comp.replace(Comp { surf: s, raster, w: aw, h: ah, frame_size: (0, 0), epoch, bound: Cell::new(None) }) {
                 old.bound.set(None); // the window keeps showing it until the new one is presented
             }
         }
         let comp = surf.comp.as_ref().expect("surface was just made");
         let s = self.scale;
-        let mut off = POINT::default();
-        // SAFETY: BeginDraw hands out the surface's context; everything drawn stays inside the clip until EndDraw.
-        let ctx: ID2D1DeviceContext = unsafe { comp.surf.BeginDraw(None, &mut off)? };
-        let base = Matrix3x2::translation(off.x as f32 / s, off.y as f32 / s);
-        // SAFETY: setting the state of the context for this frame.
+        // DirectComposition may move a surface inside its atlas on each
+        // BeginDraw. Never include that translation in DirectWrite's transform.
+        let dv = self.device()?;
+        let ctx = dv.ctx.clone();
+        let idle = dv.idle.clone();
+        // SAFETY: the surface is exclusively borrowed for this frame.
         unsafe {
-            ctx.SetDpi(96.0 * s, 96.0 * s);
-            ctx.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
-            ctx.SetAntialiasMode(D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
-            ctx.SetTransform(&base);
-            // Clear even the unused capacity: it must not expose an old frame
-            // when the native client grows before the next composition commit.
-            ctx.PushAxisAlignedClip(&D2D_RECT_F { left: 0.0, top: 0.0, right: aw as f32 / s, bottom: ah as f32 / s }, D2D1_ANTIALIAS_MODE_ALIASED);
+            ctx.SetTarget(&comp.raster);
+            ctx.BeginDraw();
+            ctx.SetTransform(&Matrix3x2::identity());
             ctx.Clear(Some(&Rgba::TRANSPARENT.d2d()));
-            ctx.PopAxisAlignedClip();
             ctx.PushAxisAlignedClip(&D2D_RECT_F { left: 0.0, top: 0.0, right: w as f32 / s, bottom: h as f32 / s }, D2D1_ANTIALIAS_MODE_ALIASED);
-        }
-        {
-            let dv = self.dev.as_mut().expect("device was just made");
-            dv.cur = ctx.clone();
-            dv.base = base;
         }
         draw(&mut Canvas { g: self });
         let started = BENCH_END.with(|b| b.get().map(|_| std::time::Instant::now()));
-        // SAFETY: matches the BeginDraw above.
+        // SAFETY: finish and detach the source before using it on another
+        // context. Never publish a failed draw or leave an atlas draw open.
         let end = unsafe {
             ctx.PopAxisAlignedClip();
+            let result = ctx.EndDraw(None, None);
+            ctx.SetTarget(&idle);
+            result?;
+            let mut off = POINT::default();
+            let out: ID2D1DeviceContext = comp.surf.BeginDraw(None, &mut off)?;
+            let dst = D2D_RECT_F {
+                left: off.x as f32, top: off.y as f32,
+                right: off.x as f32 + aw as f32, bottom: off.y as f32 + ah as f32,
+            };
+            out.SetDpi(96.0, 96.0);
+            out.SetTransform(&Matrix3x2::identity());
+            out.PushAxisAlignedClip(&dst, D2D1_ANTIALIAS_MODE_ALIASED);
+            out.Clear(Some(&Rgba::TRANSPARENT.d2d()));
+            out.DrawBitmap(&comp.raster, Some(&dst), 1.0, D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR, None, None);
+            out.PopAxisAlignedClip();
             comp.surf.EndDraw()
         };
         if let Some(started) = started {
             BENCH_END.with(|b| b.set(b.get().map(|d| d + started.elapsed())));
         }
-        let dv = self.dev.as_mut().expect("device was just made");
-        dv.cur = dv.ctx.clone();
-        dv.base = Matrix3x2::identity();
         if end.is_ok() {
             if let Some(comp) = surf.comp.as_mut() { comp.frame_size = (w, h); }
         }

@@ -338,3 +338,67 @@ fn a_box_that_moves_inside_one_pixel_draws_its_text_the_same() {
     assert!(draw(&mut g, 10.6) == draw(&mut g, 11.0), "10.6 is the pixel 11");
     assert!(at != draw(&mut g, 11.0), "and a whole pixel further is another picture");
 }
+
+/// Read the actual raster used as the source of the composition blit.
+/// A DIB is already CPU-readable. Copy only in this test, never in the UI.
+fn hover_pixels(g: &mut Gfx, surface: &Surface, w: usize, h: usize) -> Vec<u32> {
+    let Some(comp) = &surface.comp else { return surface.pixels().to_vec() };
+    let props = D2D1_BITMAP_PROPERTIES1 {
+        pixelFormat: D2D1_PIXEL_FORMAT { format: DXGI_FORMAT_B8G8R8A8_UNORM, alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED },
+        dpiX: 96.0, dpiY: 96.0,
+        bitmapOptions: D2D1_BITMAP_OPTIONS_CPU_READ | D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
+        ..Default::default()
+    };
+    assert!(w <= comp.w as usize && h <= comp.h as usize);
+    let size = D2D_SIZE_U { width: comp.w as u32, height: comp.h as u32 };
+    let mut pixels = vec![0u32; w * h];
+    // SAFETY: the draw has ended and each row fits in both bitmaps.
+    unsafe {
+        let copy = g.device().unwrap().ctx.CreateBitmap(size, None, 0, &props).unwrap();
+        copy.CopyFromBitmap(None, &comp.raster, None).unwrap();
+        let mapped = copy.Map(D2D1_MAP_OPTIONS_READ).unwrap();
+        for y in 0..h {
+            std::ptr::copy_nonoverlapping(mapped.bits.add(y * mapped.pitch as usize),
+                pixels.as_mut_ptr().add(y * w).cast::<u8>(), w * 4);
+        }
+        copy.Unmap().unwrap();
+    }
+    pixels
+}
+
+#[test]
+fn hovering_a_neighbor_keeps_static_text_pixel_identical() {
+    let mut g = gfx();
+    let composition = compose_windows();
+    let style = ParaStyle { family: "Consolas".into(), size: 13.0, weight: 400,
+        italic: false, line: 20.0, wrap: None, tab: 4.0 };
+    let para = Para::lay(&"Editor".encode_utf16().collect::<Vec<_>>(), &style).unwrap();
+    for scale in [1.0, 1.25, 1.5, 1.75, 2.0] {
+        g.set_scale(scale);
+        for mode in 0..=(if composition { 2 } else { 0 }) {
+            let mut surface = if mode == 0 { Surface::new() } else { Surface::composed() };
+            let mut baseline: Option<Vec<u32>> = None;
+            let (w,h) = (g.px(240.0), g.px(120.0));
+            for hot in [0.0, 0.35, 1.0, 0.55, 0.0] {
+                let draw = |c: &mut Canvas<'_>| {
+                    let font = Font::new(13.0, 500);
+                    let ink = Rgba::pure_white(1.0);
+                    c.text("Properties", Rect::new(4.3,0.5,112.0,22.0), font, ink, Align::Start);
+                    c.text_fit("General", Rect::new(4.3,24.5,112.0,22.0), font, ink, Align::Center);
+                    c.text_wrapped("File details", Rect::new(4.3,48.5,112.0,22.0), font, ink, 18.0, 1);
+                    c.mono_text("ABC", 4.3, 72.5, (8.0,20.0), 13.0, false, false, ink);
+                    c.para(&para, 4.3, 96.5, ink);
+                    c.fill(Rect::new(130.0,20.0,98.0,32.0), 7.0, ink.fade(hot));
+                };
+                if mode == 2 { g.paint_window(&mut surface, w, h, draw) }
+                else { g.paint(&mut surface, w, h, draw) }.unwrap();
+                let pixels = hover_pixels(&mut g, &surface, w as usize, h as usize);
+                let labels: Vec<u32> = pixels.chunks_exact(w as usize)
+                    .flat_map(|row| row[..g.px(120.0) as usize].iter().copied()).collect();
+                assert!(labels.iter().any(|p| *p != 0));
+                assert!(baseline.get_or_insert_with(|| labels.clone()).as_slice() == labels.as_slice(), "mode {mode}, scale {scale}, hover {hot}");
+                assert_eq!(pixels[(g.px(30.0) * w + g.px(150.0)) as usize] != 0, hot > 0.0);
+            }
+        }
+    }
+}
