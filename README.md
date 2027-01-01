@@ -52,6 +52,7 @@
 
 | Milestone | Scope |
 | --- | --- |
+| v0.8.99 | Stabilize text during hover redraws across WinRust UI surfaces. |
 | v0.8.98 | Fix: text no longer shakes or moves when numbers or other text change (all WinRust windows): digits are tabular by default, and text starts on a whole device pixel. |
 | v0.8.97 | Lock Properties dimensions during file and folder size calculations. |
 | v0.8.96 | Fix: one empty frame when a transparent window is restored from its taskbar icon; fix: a flash of another window when the WinRust file picker closes. |
@@ -109,6 +110,11 @@
 | [v0.8.38](https://github.com/naufalalamsyah453/winrust-refork/releases/tag/v0.8.38) | Administration, interactive DxDiag routing, standard file dialog assistance and multiselect. |
 | [v0.8.37](https://github.com/naufalalamsyah453/winrust-refork/releases/tag/v0.8.37) | Published from [PR #3](https://github.com/naufalalamsyah453/winrust-refork/pull/3). P0 baseline and the P1 features below. |
 | Next | Desktop checks of the COM file picker (events, customization), P3 and wider picker compatibility. Third-party notifications remain deferred. |
+
+### Changes in v0.8.99
+
+- WinRust draws text at a stable local origin before copying the frame to DirectComposition. This targets text jitter when hovering over neighboring controls in apps, menus and taskbar panels.
+- The renderer reuses one additional GPU bitmap per composed surface. Regression tests compare static text pixels during hover at five display scales.
 
 ### Changes in v0.8.98
 
