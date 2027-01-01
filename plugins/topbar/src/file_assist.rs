@@ -402,16 +402,29 @@ unsafe fn window_to_refocus(dialog:HWND,pid:u32)->HWND{
 /// second to close it; showing the original dialog again then looked like a second "Save as".
 unsafe fn closed_or_asking(dialog:HWND,ms:u64)->bool{
     let start=std::time::Instant::now();
-    let (done,why)='wait:{
-        for _ in 0..ms.div_ceil(25){
-            if unsafe{IsWindow(dialog)}==0{break 'wait (true,"closed")}
-            if unsafe{GetWindowLongPtrW(dialog,GWL_STYLE)}&(WS_DISABLED as isize)!=0{break 'wait (false,"disabled: it asks something")}
-            std::thread::sleep(std::time::Duration::from_millis(25));
-        }
-        if unsafe{IsWindow(dialog)}==0{(true,"closed")}else{(false,"still open after the wait")}
-    };
+    let mut asks=false;
+    let closed=wait_until(ms,||{
+        if unsafe{IsWindow(dialog)}==0{return true}
+        asks=unsafe{GetWindowLongPtrW(dialog,GWL_STYLE)}&(WS_DISABLED as isize)!=0;
+        asks
+    });
+    let why=if closed&&!asks{"closed"}else if asks{"disabled: it asks something"}else{"still open after the wait"};
+    let done=unsafe{IsWindow(dialog)}==0;
     log(&format!("confirmed dialog: {why} after {} ms",start.elapsed().as_millis()));
     done
+}
+
+/// Waits until `done` says true, at most `ms` milliseconds; true when it did. For the first 300 ms it polls without sleeping (a sleep
+/// is at least one timer tick, 15 ms): a dialog that closes is noticed at once and the focus is given back before the system has
+/// activated some other window, which showed as a flash of that window. After that it looks every 10 ms.
+fn wait_until(ms:u64,mut done:impl FnMut()->bool)->bool{
+    let start=std::time::Instant::now();
+    loop{
+        if done(){return true}
+        let elapsed=start.elapsed();
+        if elapsed>=std::time::Duration::from_millis(ms){return false}
+        if elapsed<std::time::Duration::from_millis(300){std::thread::yield_now()}else{std::thread::sleep(std::time::Duration::from_millis(10))}
+    }
 }
 
 /// The last thing the helper did, in `%LOCALAPPDATA%\WinRust\file-assist.log` (one short file, overwritten), for a dialog that does not behave.
@@ -434,20 +447,17 @@ unsafe fn force_foreground(window:HWND){
 
 /// Waits for the dialog to close (it was told to), then returns the focus to the window it belonged to.
 unsafe fn settle(dialog:HWND,owner:Option<winrust_ui::ReturnFocus>){
-    for _ in 0..60{
-        if unsafe{IsWindow(dialog)}==0{break}
-        std::thread::sleep(std::time::Duration::from_millis(25));
-    }
-    if unsafe{IsWindow(dialog)}!=0{return}
+    if !wait_until(1500,||unsafe{IsWindow(dialog)}==0){return}
     let Some(target)=owner else{return};
     // The application may enable its owner only after the native modal loop exits.
-    for _ in 0..40{
-        if target.live().is_none(){return}
-        if let Some(hwnd)=target.enabled_owner(){
-            if unsafe{GetForegroundWindow()} as isize!=hwnd{unsafe{force_foreground(hwnd as HWND)}}
-            return
-        }
-        std::thread::sleep(std::time::Duration::from_millis(25));
+    let mut owner_window=None;
+    wait_until(1000,||{
+        if target.live().is_none(){return true}
+        owner_window=target.enabled_owner();
+        owner_window.is_some()
+    });
+    if let Some(hwnd)=owner_window{
+        if unsafe{GetForegroundWindow()} as isize!=hwnd{unsafe{force_foreground(hwnd as HWND)}}
     }
 }
 

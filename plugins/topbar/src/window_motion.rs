@@ -574,7 +574,15 @@ pub unsafe fn handoff_tick(bar:HWND){
         HANDOFF.set(Some(h));return
     }
     KillTimer(bar,HANDOFF_TIMER);
-    if ready{let _=DwmFlush();}
+    if ready{
+        // The window is restored, but a transparent one has not always presented its first frame yet: dropping the cover now left
+        // one frame with nothing on screen. The cover (a live picture of the same window) stays for a few frames more.
+        let hold=std::time::Instant::now();
+        for _ in 0..8{
+            let _=DwmFlush();
+            if hold.elapsed()>=std::time::Duration::from_millis(70){break}
+        }
+    }
     drop(h);
 }
 #[cfg(test)]
