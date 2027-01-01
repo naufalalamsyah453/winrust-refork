@@ -331,6 +331,16 @@ pub fn save() -> &'static str {
 pub fn format_title(name: &str) -> String {
     tf!("Форматировать {}?", "Format {}?", ja: "{} をフォーマットしますか?", pt: "Formatar {}?", zh: "格式化 {}？", name)
 }
+pub fn full_choice(full: bool) -> &'static str {
+    if full {
+        t!("Полное форматирование включено", "Full format on", ja: "通常フォーマット オン", pt: "Formatação completa ativada", zh: "完整格式化已开启")
+    } else {
+        t!("Полное форматирование выключено", "Full format off", ja: "通常フォーマット オフ", pt: "Formatação completa desativada", zh: "完整格式化已关闭")
+    }
+}
+pub fn full_warning() -> &'static str {
+    t!("Полное форматирование удалит все файлы. Это может занять несколько часов. Не отключайте диск.", "Full format erases all files and may take hours. Keep the drive connected.", ja: "全ファイルが消去されます。数時間かかる場合があります。ドライブを取り外さないでください。", pt: "A formatação completa apaga tudo e pode levar horas. Não desconecte a unidade.", zh: "完整格式化将清除所有文件，可能需要数小时。请勿断开驱动器。")
+}
 pub fn format_text(used: &str) -> String {
     tf!("Быстрое форматирование удалит все файлы ({}). Отменить нельзя.", "Quick format will erase all files ({}). This cannot be undone.", ja: "クイックフォーマットですべてのファイル（{}）が消去されます。元に戻せません。", pt: "A formatação rápida apaga todos os arquivos ({}). Não é possível desfazer.", zh: "快速格式化将清除所有文件（{}）。无法撤销。", used)
 }

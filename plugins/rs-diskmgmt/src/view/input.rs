@@ -76,6 +76,11 @@ impl View {
         match id {
             ID_D_CANCEL => self.cancel_dialog(cx),
             ID_D_OK => self.confirm(cx),
+            ID_D_FULL if d.kind == DlgKind::Format => {
+                d.full = !d.full;
+                d.confirm.set_text("");
+                cx.focus(ID_D_CONFIRM);
+            }
             ID_D_SLIDER => d.slide_to(x),
             ID_D_MIN => {
                 if let Some((lo, _)) = d.gb_range() {

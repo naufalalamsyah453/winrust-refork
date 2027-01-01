@@ -89,6 +89,10 @@ fn card(d: &mut Dlg, c: &mut Canvas<'_>, f: &mut Frame<'_>, x: f32, y: f32, w: f
         c.text_wrapped(&s, Rect::new(ix, cy, iw, n * 20.0 + 2.0), BODY, T2, 20.0, 0);
         cy += n * 20.0 + 8.0;
         field::field(c, f, ID_D_CONFIRM, Rect::new(ix, cy, 64.0, 32.0), &mut d.confirm, "");
+        if d.kind == DlgKind::Format {
+            let choice = texts::full_choice(d.full);
+            btn(c, f, ID_D_FULL, Rect::new(ix + 80., cy, iw - 80., 32.), choice, if d.full { Btn::Danger } else { Btn::Quiet }, false);
+        }
         cy += 32.0;
     }
     // the buttons

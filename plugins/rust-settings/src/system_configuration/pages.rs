@@ -67,7 +67,12 @@ fn boot_rows(c:&Catalog,index:usize,choices:[usize;3])->Vec<Row>{
     ];
     for mode in ["Minimal","Network","DsRepair"]{sets[0].push((mode.into(),Some(mode.into())));}
     for n in 1..cpus{sets[1].push((n.to_string(),Some(n.to_string())));}
-    for gb in [4u64,8,12,16,24,32,48,64]{
+    for gb in 4u64..=256{
+        let bytes=gb<<30;
+        if bytes>=memory{break}
+        sets[2].push((format!("{gb} GiB"),Some(bytes.to_string())));
+    }
+    for gb in [320u64,384,448,512,640,768,896,1024]{
         let bytes=gb<<30;
         if bytes<memory{sets[2].push((format!("{gb} GiB"),Some(bytes.to_string())));}
     }

@@ -52,6 +52,7 @@
 
 | Milestone | Scope |
 | --- | --- |
+| v0.8.90 | Compact system tools, Defender exclusion review, in-app volume formatting and remote access controls. |
 | v0.8.89 | Live transparent window transitions, native boot and startup controls, and app coverage review. |
 | v0.8.88 | Native UAC for administrative tools and safer minimize and restore for transparent windows. |
 | v0.8.87 | Regedit-inspired navigation, panels and title bars for REfork utilities and Explorer dialogs. |
@@ -100,6 +101,14 @@
 | [v0.8.38](https://github.com/naufalalamsyah453/winrust-refork/releases/tag/v0.8.38) | Administration, interactive DxDiag routing, standard file dialog assistance and multiselect. |
 | [v0.8.37](https://github.com/naufalalamsyah453/winrust-refork/releases/tag/v0.8.37) | Published from [PR #3](https://github.com/naufalalamsyah453/winrust-refork/pull/3). P0 baseline and the P1 features below. |
 | Next | Desktop checks of the COM file picker (events, customization), P3 and wider picker compatibility. Third-party notifications remain deferred. |
+
+### Changes in v0.8.90
+
+- Security shows Defender exclusions for administrator review and removal, distinguishes quarantined and removed detections, and links to Windows sign-in options for Hello setup.
+- Disk Management offers quick and full format for existing eligible volumes. Confirm the drive letter after choosing the mode. Both modes erase files. Full format can take hours.
+- System Properties lists recent restore points and lets administrators disable Remote Desktop or require Network Level Authentication.
+- System Configuration adds memory limits in 1 GiB increments through 256 GiB where supported, plus larger presets and 18 tool shortcuts.
+- Administration shows more service diagnostics and scheduled task conditions.
 
 ### Changes in v0.8.89
 

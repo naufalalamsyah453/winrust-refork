@@ -1,20 +1,20 @@
 # WinRust REfork app coverage
 
-Development snapshot after v0.8.89. The table covers all 21 plugin directories and the separate utilities in Settings. The last column identifies limits or concrete test targets. A test target does not imply that a feature is missing. Windows CI does not exercise real boot changes, UAC consent, hardware or visual transitions.
+Source review for v0.8.90. The table covers all 21 plugin directories and the separate utilities in Settings. The last column identifies limits or concrete test targets. A test target does not imply that a feature is missing. Windows CI does not exercise real boot changes, UAC consent, hardware or visual transitions.
 
 | Component and source | Implemented paths | Limit or next verification |
 |---|---|---|
 | [System Configuration](../plugins/rust-settings/src/system_configuration.rs) | Current boot mode, service search and startup edits, reviewed BCD changes, startup profiles, Task Manager startup and 18 Tools shortcuts | See scope below. Test on disposable multi-boot and localized Windows images. |
-| [System Properties](../plugins/rust-settings/src/system_properties.rs) | Computer identity, membership, environment variables, restore point creation and three recent restore points | Remote access is read-only. Verify user vs machine changes when UAC uses another account. |
+| [System Properties](../plugins/rust-settings/src/system_properties.rs) | Computer identity, membership, environment variables, restore point creation and three recent restore points | Can disable RDP or require NLA. No remote enable or firewall changes. Verify user vs machine changes when UAC uses another account. |
 | [DirectX Diagnostics](../plugins/rust-settings/src/directx_diagnostics.rs) | Provider queries, readable labels and report export | Some providers return incomplete reports. Check multiple GPUs and sound endpoints. |
-| [Security](../plugins/rust-settings/src/security.rs) | Provider status, scans, history, firewall, health and administrator review/removal of Defender exclusions | Adding exclusions, quarantine restore, complete Hello enrollment and enterprise controls remain incomplete. |
+| [Security](../plugins/rust-settings/src/security.rs) | Provider status, scans, history, firewall, health and administrator review/removal of Defender exclusions | Hello setup opens Windows sign-in options. Adding exclusions, quarantine restore and complete enterprise controls are unavailable. |
 | [Administration](../plugins/rust-settings/src/administration.rs) | Service dependencies and exit codes, task timing and missed runs, resources, performance, computer, firewall and credentials | Advanced console operations can still use Windows. |
 | [Font Viewer](../plugins/rust-settings/src/fonts.rs) | Installed font search, size and bold previews | Verify font families, variable axes and missing glyphs. |
 | [Settings](../plugins/rust-settings/src) | Display, audio, networking, Bluetooth, apps, updates and personalization | Account management is partial. Check policy-controlled settings and unavailable devices. |
 | [Task Manager](../plugins/rtaskmgr-win32/src) | Process control, CPU, GPU, networking, services, startup, tray and run dialog | Verify Ctrl+Shift+Esc, UAC cancellation, disabled startup entries and per-user startup under alternate credentials. |
 | [Registry Editor](../plugins/rs-regedit/src) | Key/value operations, backups, search and registry file import/export | Protected keys have extra restrictions. Check ACLs and both registry views. |
 | [Device Manager](../plugins/rs-devices/src/guard.rs) | Enable, disable, update, rollback, uninstall and rescan | Protected device classes and system-drive devices reject destructive actions. |
-| [Disk Management](../plugins/rs-diskmgmt/src/ops.rs) | Resize, create, delete, format, labels and drive letters | Quick format stays in WinRust and checks the typed letter and volume GUID. Full format is unavailable. Verify dynamic, removable and recovery partitions. |
+| [Disk Management](../plugins/rs-diskmgmt/src/ops.rs) | Resize, create, delete, format, labels and drive letters | Quick and full formats check the typed letter and volume GUID in WinRust. Verify dynamic, removable and recovery partitions. |
 | [Event Viewer](../plugins/rs-events/src) | Local channels, EVTX, XPath, details, export and publisher metadata | Check remote logs, subscriptions and custom views. |
 | [MMC router](../plugins/rs-mmc/src/main.rs) | Routes recognized consoles to installed WinRust tools | Unrecognized consoles still use MMC. |
 | [Explorer](../plugins/rust-explorer/src) | Search, transfers, properties, recycle, device browsing, shares and desktop | Direct explorer.exe launches can bypass associations. Verify partial transfers and File History reconstruction. |

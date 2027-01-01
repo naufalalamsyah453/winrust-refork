@@ -188,6 +188,24 @@ fn edit_var(review:&EnvReview)->Result<(),String>{
     Ok(())
 }
 const HISTORY:Id=19;
+const BLOCK_REMOTE:Id=21;
+const REQUIRE_NLA:Id=22;
+const REMOTE_REVIEW:u32=7810;
+const POLICY_TS:&str=r"HKLM\SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services";
+fn remote_option(nla:bool)->(&'static str,&'static str){
+    if nla{(r"HKLM\SYSTEM\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp","UserAuthentication")}
+    else{(TS,"fDenyTSConnections")}
+}
+fn check_remote(nla:bool)->Result<(),String>{
+    if !winrust_common::proc::elevated(){return Err("Run as administrator to change remote access.".into())}
+    let (path,key)=remote_option(nla);
+    if reg::get_dword(POLICY_TS,key).is_some(){return Err("Your organization manages this setting.".into())}
+    match reg::get_dword(path,key){
+        Some(0)=>Ok(()),
+        Some(1)=>Err("Already configured. Refresh to see the current value.".into()),
+        _=>Err("Cannot verify the existing setting on this PC.".into()),
+    }
+}
 const HISTORY_DONE:u32=0x8000+73;
 fn recent_points()->Result<Rows,String>{
     use crate::admin_ops::{powershell,parse};
@@ -198,6 +216,7 @@ fn recent_points()->Result<Rows,String>{
     Ok(parse(&data)?.into_iter().map(|[date,description,id,_]|(date,format!("#{id}  {description}"))).collect())
 }
 struct SystemProps{
+    remote_review:Option<bool>,
     history:Option<std::sync::mpsc::Receiver<Result<Rows,String>>>,
     tab:usize,rows:Rows,env:bool,system:bool,vars:Vec<Var>,page:usize,name:TextField,value:TextField,rename:TextField,expand:bool,env_review:Option<EnvReview>,restoring:bool,
 }
@@ -207,7 +226,7 @@ impl SystemProps{
         p.rename.set_text(&computer());if key=="environment"{p.switch_env(true);}else{p.refresh();}p
     }
     fn unloaded(tab:usize)->Self{
-        Self{history:None,tab,rows:Vec::new(),env:false,system:false,vars:Vec::new(),page:0,name:TextField::default(),value:TextField::default(),rename:TextField::default(),expand:false,env_review:None,restoring:false}
+        Self{remote_review:None,history:None,tab,rows:Vec::new(),env:false,system:false,vars:Vec::new(),page:0,name:TextField::default(),value:TextField::default(),rename:TextField::default(),expand:false,env_review:None,restoring:false}
     }
     fn refresh(&mut self){
         self.rows=match self.tab{
@@ -215,7 +234,7 @@ impl SystemProps{
             1=>{let a=crate::sysx::about_info();vec![row("Processor",a.cpu),row("Installed memory",a.ram),row("System type",a.sys_type),row("Graphics adapters",a.gpus.join(", ")),row("WinRust version",a.winrust)]},
             2=>vec![row("Visual effects mode",match reg::get_dword(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\VisualEffects","VisualFXSetting"){Some(1)=>"Best appearance",Some(2)=>"Best performance",Some(3)=>"Custom",_=>"Windows chooses / not configured"}),row("Paging files",multi(MM,"PagingFiles")),row("Processor scheduling (raw)",dword(r"HKLM\SYSTEM\CurrentControlSet\Control\PriorityControl","Win32PrioritySeparation")),row("Crash dump setting (raw)",dword(r"HKLM\SYSTEM\CurrentControlSet\Control\CrashControl","CrashDumpEnabled")),row("User profile",std::env::var("USERPROFILE").unwrap_or_default()),row("Environment","Edit user or system variables below.")],
             3=>vec![row("System drive",std::env::var("SystemDrive").unwrap_or_default()),row("System Restore policy",restriction(reg::get_dword(r"HKLM\SOFTWARE\Policies\Microsoft\Windows NT\SystemRestore","DisableSR"))),row("Protection settings policy",restriction(reg::get_dword(r"HKLM\SOFTWARE\Policies\Microsoft\Windows NT\SystemRestore","DisableConfig"))),row("Restore interval (min)",dword(r"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\SystemRestore","SystemRestorePointCreationFrequency")),row("Recent restore points","Select Recent points to check the latest three.")],
-            _=>vec![row("Allow Remote Desktop",flag(TS,"fDenyTSConnections",0)),row("Sign-in before session (NLA)",flag(&format!(r"{TS}\WinStations\RDP-Tcp"),"UserAuthentication",1)),row("RDP port",dword(&format!(r"{TS}\WinStations\RDP-Tcp"),"PortNumber")),row("Allow Remote Assistance",flag(&format!(r"{TS}\Remote Assistance"),"fAllowToGetHelp",1)),row("Windows edition",text(NT,"ProductName")),row("Note","These registry settings do not prove firewall reachability or edition support.")],
+            _=>vec![row("Allow Remote Desktop",flag(if reg::get_dword(POLICY_TS,"fDenyTSConnections").is_some(){POLICY_TS}else{TS},"fDenyTSConnections",0)),row("Sign-in before session (NLA)",flag(if reg::get_dword(POLICY_TS,"UserAuthentication").is_some(){POLICY_TS}else{remote_option(true).0},"UserAuthentication",1)),row("RDP port",dword(&format!(r"{TS}\WinStations\RDP-Tcp"),"PortNumber")),row("Allow Remote Assistance",flag(&format!(r"{TS}\Remote Assistance"),"fAllowToGetHelp",1)),row("Windows edition",text(NT,"ProductName")),row("Note","These registry settings do not prove firewall reachability or edition support.")],
         };
         if self.env{self.vars=vars(self.system);self.page=self.page.min(self.vars.len().div_ceil(PAGE).max(1)-1)}
     }
@@ -302,7 +321,8 @@ impl App for SystemProps{
                 if self.history.is_some(){
                     c.text_fit("Reading restore points…",Rect::new(20.,412.,w-40.,29.),look::BODY,look::T2,Align::Start);
                 }else if !self.restoring{button(c,f,ACTION,Rect::new(20.0,412.0,166.0,29.0),"Create restore point",Kind::Accent);if !winrust_common::proc::elevated(){c.text_fit("Administrator access is required.",Rect::new(218.0,412.0,w-238.0,29.0),Font::new(12.0,400),look::T2,Align::Start);}}else{c.text_fit("Requesting restore point…",Rect::new(20.0,412.0,w-40.0,29.0),look::BODY,look::T2,Align::Start);}}
-            _=>{c.text_fit("Remote settings shown here are read-only.",Rect::new(20.0,412.0,w-40.0,29.0),look::BODY,look::T2,Align::Start);}
+            _=>{button(c,f,BLOCK_REMOTE,Rect::new(20.,412.,204.,29.),"Disable Remote Desktop",Kind::Quiet);
+                button(c,f,REQUIRE_NLA,Rect::new(234.,412.,155.,29.),"Require NLA",Kind::Quiet);}
         }
         button(c,f,COPY,Rect::new(20.0,h-48.0,110.0,28.0),"Copy details",Kind::Quiet);
         button(c,f,REFRESH,Rect::new(138.0,h-48.0,92.0,28.0),"Refresh",Kind::Quiet);
@@ -310,7 +330,7 @@ impl App for SystemProps{
         button(c,f,CLOSE,Rect::new(w-112.0,h-48.0,92.0,28.0),"Close",Kind::Quiet);
     }
     fn click(&mut self,id:Id,b:Button,_:f32,_:f32,cx:&mut Cx){
-        if b!=Button::Left||self.env_review.is_some(){return}
+        if b!=Button::Left||self.remote_review.is_some()||self.env_review.is_some(){return}
         match id{
             CLOSE=>cx.close_window(),
             COPY=>cx.set_clipboard_text(self.rows.iter().map(|(k,v)|format!("{k}: {v}")).collect::<Vec<_>>().join("\r\n")),
@@ -333,6 +353,16 @@ impl App for SystemProps{
                 else{match crate::sysx::rename_pc(self.rename.text.trim()){Ok(())=>{self.refresh();cx.toast("Name saved. Restart Windows to apply.",None)},Err(e)=>cx.toast(e,None)}}
             }
             ACTION if self.tab==1=>{if !start_plugin("rs-devices",&[]){cx.toast("WinRust Device Manager is not installed or could not start.",None)}}
+            BLOCK_REMOTE|REQUIRE_NLA if self.tab==4 && !self.env=>{
+                let nla=id==REQUIRE_NLA;
+                if let Err(e)=check_remote(nla){cx.toast(e,None);return}
+                let (title,body)=if nla{("Require Network Level Authentication?","Older clients may be unable to connect. Keep local access available.")}
+                    else{("Disable Remote Desktop?","You may lose remote access to this PC. Make sure you can sign in locally before continuing.")};
+                let mut dialog=Dialog::new(title,body.to_string(),&["Cancel","Apply"]);
+                dialog.danger=true;
+                self.remote_review=Some(nla);
+                cx.dialog(REMOTE_REVIEW,dialog);
+            }
             HISTORY if self.tab==3 && !self.restoring && self.history.is_none() && winrust_common::proc::elevated()=>{
                 let (tx,rx)=std::sync::mpsc::channel();
                 self.history=Some(rx);
@@ -352,6 +382,17 @@ impl App for SystemProps{
         }cx.invalidate();
     }
     fn command(&mut self,tag:u32,choice:usize,cx:&mut Cx){
+        if tag==REMOTE_REVIEW{
+            let Some(nla)=self.remote_review.take() else{return};
+            if choice!=1 || self.tab!=4 || self.env{return}
+            if let Err(e)=check_remote(nla){cx.toast(e,None);return}
+            let (path,key)=remote_option(nla);
+            let saved=reg::set_dword(path,key,1) && reg::get_dword(path,key)==Some(1);
+            self.refresh();
+            cx.toast(if saved{"Setting saved. A restart may be required."}else{"Could not verify the change."},None);
+            cx.invalidate();
+            return
+        }
         if tag!=ENV_REVIEW{return}
         let Some(review)=confirmed_review(self.env_review.take(),choice,self.env,self.system) else {cx.invalidate();return};
         match edit_var(&review){
@@ -365,7 +406,7 @@ impl App for SystemProps{
         cx.invalidate();
     }
     fn down(&mut self,id:Id,b:Button,x:f32,_:f32,cx:&mut Cx){
-        if b!=Button::Left||self.env_review.is_some(){return}
+        if b!=Button::Left||self.remote_review.is_some()||self.env_review.is_some(){return}
         let field=match id{NAME if self.env=>Some(&mut self.name),NAME if self.tab==0=>Some(&mut self.rename),VALUE if self.env=>Some(&mut self.value),_=>None};
         if let Some(t)=field{t.mouse_down(x,cx.mods.shift,now_ms());cx.invalidate();}
     }

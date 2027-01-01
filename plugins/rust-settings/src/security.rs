@@ -29,7 +29,7 @@ r#"try {Get-CimInstance -Namespace root/SecurityCenter2 -ClassName AntiVirusProd
 try {$d=Get-MpComputerStatus;row 'Microsoft Defender' $d.AMRunningMode 'Antivirus mode' '';flag 'Real-time protection' $d.RealTimeProtectionEnabled;flag 'Definitions out of date' $d.DefenderSignaturesOutOfDate;row 'Active threats' (@(Get-MpThreat | Where-Object IsActive).Count) 'Reported by Defender' ''}catch{row 'Defender status' 'Unavailable' 'Check service or policy' ''}
 try {Get-NetFirewallProfile -PolicyStore ActiveStore | ForEach-Object {flag ($_.Name+' firewall') ($_.Enabled -eq 'True')}}catch{row 'Firewall' 'Unavailable' '' ''}"#,
 r#"$d=Get-MpComputerStatus;flag 'Antivirus' $d.AntivirusEnabled;flag 'Real-time protection' $d.RealTimeProtectionEnabled;flag 'Tamper protection' $d.IsTamperProtected;row 'Security intelligence' $d.AntivirusSignatureVersion $d.AntivirusSignatureLastUpdated '';row 'Last quick scan' $d.QuickScanEndTime '' '';row 'Last full scan' $d.FullScanEndTime '' '';flag 'Behavior monitoring' $d.BehaviorMonitorEnabled;flag 'Network inspection' $d.NISEnabled;row 'Engine version' $d.AMEngineVersion '' '';row 'Defender platform' $d.AMProductVersion '' '';flag 'Restart needed' $d.RebootRequired"#,
-r#"$known=@{};Get-MpThreat | ForEach-Object {$known[[string]$_.ThreatID]=$_.ThreatName;if($_.IsActive){row 'Active threat' $_.ThreatName 'Attention required' ''}};Get-MpThreatDetection | Sort-Object InitialDetectionTime -Descending | Select-Object -First 200 | ForEach-Object {$name=$known[[string]$_.ThreatID];if(!$name){$name='Threat '+$_.ThreatID};$state=if($_.ActionSuccess){'Action succeeded'}else{'Review needed'};row $name $_.InitialDetectionTime $state '';foreach($resource in $_.Resources){row 'Affected item' $resource '' ''}}"#,
+r#"$known=@{};Get-MpThreat | ForEach-Object {$known[[string]$_.ThreatID]=$_.ThreatName;if($_.IsActive){row 'Active threat' $_.ThreatName 'Attention required' ''}};Get-MpThreatDetection | Sort-Object InitialDetectionTime -Descending | Select-Object -First 200 | ForEach-Object {$name=$known[[string]$_.ThreatID];if(!$name){$name='Threat '+$_.ThreatID};$state=if($_.ThreatStatusID -eq 3){'Quarantined'}elseif($_.ThreatStatusID -eq 4){'Removed'}elseif($_.ActionSuccess){'Action succeeded'}else{'Review needed'};row $name $_.InitialDetectionTime $state '';foreach($resource in $_.Resources){row 'Affected item' $resource '' ''}}"#,
 r#"$who=[Security.Principal.WindowsIdentity]::GetCurrent();row 'Current session' $who.Name 'Windows account' '';flag 'Elevated access' ([Security.Principal.WindowsPrincipal]::new($who).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator));flag 'User Account Control' ((Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Policies\System').EnableLUA -eq 1);try {Get-LocalUser | Where-Object SID -eq $who.User | ForEach-Object {row 'Account type' $_.PrincipalSource '' '';flag 'Password required' $_.PasswordRequired;row 'Last sign-in' $_.LastLogon '' ''}}catch{row 'Local account details' 'Unavailable' '' ''}"#,
 r#"Get-NetFirewallProfile -PolicyStore ActiveStore | ForEach-Object {flag ($_.Name+' firewall') ($_.Enabled -eq 'True');row ($_.Name+' defaults') ('Inbound: '+$_.DefaultInboundAction) ('Outbound: '+$_.DefaultOutboundAction) ''};Get-NetConnectionProfile | ForEach-Object {row 'Connected network' $_.Name $_.NetworkCategory ''}"#,
 r#"$s=Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Explorer' -Name SmartScreenEnabled -ErrorAction SilentlyContinue;row 'SmartScreen setting' $s.SmartScreenEnabled 'Local preference' '';try {$p=Get-MpPreference;row 'Unwanted apps' (mode $p.PUAProtection) 'Defender' '';row 'Network protection' (mode $p.EnableNetworkProtection) 'Defender' ''}catch{row 'Defender settings' 'Unavailable' '' ''};try {$m=Get-ProcessMitigation -System;row 'Data execution prevention' $m.DEP.Enable 'System default' '';row 'Control flow guard' $m.CFG.Enable 'System default' ''}catch{row 'Exploit protection' 'Unavailable' '' ''}"#,
@@ -198,6 +198,7 @@ impl App for Security{
                 let list=actions(self.tab);let bw=(width/list.len().max(1) as f32).min(174.0);
                 for (j,&i) in list.iter().enumerate(){button(c,f,40+i as Id,Rect::new(x+j as f32*bw,444.0,bw-6.0,29.0),ACTIONS[i].0,Kind::Quiet);}
                 if self.tab==1{button(c,f,68,Rect::new(14.0,444.0,214.0,29.0),"Update definitions",Kind::Quiet);}
+                if self.tab==3{button(c,f,69,Rect::new(x,444.0,214.0,29.0),"Set up Windows Hello…",Kind::Quiet);}
                 if self.tab==4{button(c,f,65,Rect::new(x+180.0,444.0,165.0,29.0),"Firewall rules",Kind::Quiet);}
                 if self.tab==8{button(c,f,66,Rect::new(x,444.0,210.0,29.0),"Microsoft Family Safety",Kind::Quiet);}
                 button(c,f,62,Rect::new(x,h-46.0,84.0,29.0),"Refresh",Kind::Quiet);
@@ -229,6 +230,12 @@ impl App for Security{
             62=>self.load(None,cx),
             63=>self.page=self.page.saturating_sub(1),
             64 if (self.page+1)*PAGE<self.rows.len()=>self.page+=1,
+            69 if self.tab==3=>{
+                // Enrollment and credential handling belong to the signed-in user's Windows UI.
+                let launch=winrust_common::proc::spawn_as_user(&ops::system().join("rundll32.exe"),
+                    &["url.dll,FileProtocolHandler".into(),"ms-settings:signinoptions".into()]);
+                self.status=if launch.is_ok(){"Requested Windows sign-in options. Choose PIN, face or fingerprint there."}else{"Could not start Windows sign-in options."}.into();
+            }
             68 if self.tab==1=>self.confirm=Some(3),
             65=>self.start_tool(false,"--administration 5"),
             66=>{let _=winrust_common::proc::spawn_as_user(&ops::system().join("rundll32.exe"),&["url.dll,FileProtocolHandler".into(),"https://account.microsoft.com/family".into()]);}

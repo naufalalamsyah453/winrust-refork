@@ -21,6 +21,7 @@ pub const ID_D_MIN: Id = 505;
 pub const ID_D_MAX: Id = 506;
 pub const ID_D_CONFIRM: Id = 507;
 pub const ID_D_TEXT: Id = 508;
+pub const ID_D_FULL: Id = 509;
 pub const ID_D_FS: Id = 510;
 pub const ID_D_LETTER: Id = 520;
 
@@ -65,6 +66,7 @@ pub struct Dlg {
     pub text: TextField,
     pub letters: Vec<char>,
     pub letter: Option<char>,
+    pub full: bool,
     pub fs: Fs,
     /// Where the slider's track was drawn (x, width), for a drag.
     pub track: (f32, f32),
@@ -90,6 +92,7 @@ impl Dlg {
             confirm: TextField::new(),
             text: field(if matches!(kind, DlgKind::Label | DlgKind::Format) { part.label.as_str() } else { "" }),
             letter: None,
+            full: false,
             fs: Fs::Ntfs,
             track: (0.0, 0.0),
             letters,
@@ -170,7 +173,7 @@ impl Dlg {
             DlgKind::Delete => Op::Delete,
             DlgKind::Letter => Op::Letter { to: self.letter? },
             DlgKind::Label => Op::Label { text: self.text.text.trim().to_owned() },
-            DlgKind::Format => Op::Format { fs: self.fs, label: self.text.text.trim().to_owned() },
+            DlgKind::Format => Op::Format { full: self.full, fs: self.fs, label: self.text.text.trim().to_owned() },
             DlgKind::New => Op::Create { size: self.bytes()?, letter: self.letter?, fs: self.fs, label: self.text.text.trim().to_owned() },
         };
         Some(Request { at: self.part.key, op, seen: self.seen.clone(), typed: self.confirm.text.clone(), admin })
@@ -210,6 +213,7 @@ impl Dlg {
             DlgKind::Delete => texts::delete_text(&used),
             DlgKind::Letter => texts::letter_text(self.part.letter),
             DlgKind::Label => String::new(),
+            DlgKind::Format if self.full => texts::full_warning().to_owned(),
             DlgKind::Format => texts::format_text(&used),
             DlgKind::New => texts::new_text(self.part.key.disk, &size::text(self.part.size)),
         }

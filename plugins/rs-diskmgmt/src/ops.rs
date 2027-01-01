@@ -32,7 +32,7 @@ pub trait Storage {
     fn delete(&mut self, at: Key) -> Result<(), String>;
     fn create(&mut self, disk: u32, offset: u64, size: u64, letter: char) -> Result<(), String>;
     /// Puts a file system on the volume at `letter`.
-    fn format_volume(&mut self, letter: char, expected: Option<&str>, fs: Fs, label: &str) -> Result<(), String>;
+    fn format_volume(&mut self, letter: char, expected: Option<&str>, full: bool, fs: Fs, label: &str) -> Result<(), String>;
     fn remove_letter(&mut self, at: Key, letter: char) -> Result<(), String>;
     fn add_letter(&mut self, at: Key, letter: char) -> Result<(), String>;
     fn set_label(&mut self, letter: char, label: &str) -> Result<(), String>;
@@ -45,7 +45,7 @@ pub enum Op {
     Create { size: u64, letter: char, fs: Fs, label: String },
     Letter { to: char },
     Label { text: String },
-    Format { fs: Fs, label: String },
+    Format { full: bool, fs: Fs, label: String },
 }
 
 impl Op {
@@ -140,7 +140,7 @@ pub fn run(s: &mut dyn Storage, r: &Request, step: &mut dyn FnMut(Step)) -> Resu
             step(Step::Working);
             sys(s.create(r.at.disk, off, size, *letter))?;
             step(Step::Formatting);
-            s.format_volume(*letter, None, *fs, label.trim()).map_err(Fail::Unformatted)
+            s.format_volume(*letter, None, false, *fs, label.trim()).map_err(Fail::Unformatted)
         }
         Op::Letter { to } => {
             rules::check_letter(p, *to, &now).map_err(Fail::Refused)?;
@@ -161,11 +161,11 @@ pub fn run(s: &mut dyn Storage, r: &Request, step: &mut dyn FnMut(Step)) -> Resu
             step(Step::Working);
             sys(s.set_label(letter, text.trim()))
         }
-        Op::Format { fs, label } => {
+        Op::Format { full, fs, label } => {
             rules::check_label(label).map_err(Fail::Refused)?;
             if p.guid.is_empty() { return Err(Fail::Refused(Why::Changed)); }
             step(Step::Formatting);
-            sys(s.format_volume(letter, Some(&p.guid), *fs, label.trim()))
+            sys(s.format_volume(letter, Some(&p.guid), *full, *fs, label.trim()))
         }
     }
 }
@@ -213,9 +213,10 @@ pub mod fake {
         fn create(&mut self, disk: u32, offset: u64, size: u64, letter: char) -> Result<(), String> {
             self.did("create", format!("create {disk} {offset} {size} {letter}"))
         }
-        fn format_volume(&mut self, letter: char, expected: Option<&str>, fs: Fs, label: &str) -> Result<(), String> {
+        fn format_volume(&mut self, letter: char, expected: Option<&str>, full: bool, fs: Fs, label: &str) -> Result<(), String> {
             if letter == 'D' { assert_eq!(expected, Some(r"\\?\Volume{D}\")); }
-            self.did("format_volume", format!("format_volume {letter} {} {label}", fs.name()))
+            let mode = if full { "full" } else { "format_volume" };
+            self.did("format_volume", format!("{mode} {letter} {} {label}", fs.name()))
         }
         fn remove_letter(&mut self, _at: Key, letter: char) -> Result<(), String> {
             self.did("remove_letter", format!("remove_letter {letter}"))
@@ -298,7 +299,7 @@ mod tests {
 
     #[test]
     fn the_wrong_letter_typed_changes_nothing() {
-        for op in [Op::Delete, Op::Format { fs: Fs::ExFat, label: String::new() }, Op::Resize { size: 20 * GIB }] {
+        for op in [Op::Delete, Op::Format { full: false, fs: Fs::ExFat, label: String::new() }, Op::Resize { size: 20 * GIB }] {
             for typed in ["", "C", "E", "DD"] {
                 let mut s = fake();
                 let d = part(&s.layout, |p| p.letter == Some('D'));
@@ -336,7 +337,7 @@ mod tests {
             (&c, Op::Delete, "C", Why::Windows),
             (&c, Op::Resize { size: 20 * GIB }, "C", Why::Windows),
             (&c, Op::Letter { to: 'M' }, "", Why::Windows),
-            (&c, Op::Format { fs: Fs::Ntfs, label: String::new() }, "", Why::Windows),
+            (&c, Op::Format { full: false, fs: Fs::Ntfs, label: String::new() }, "", Why::Windows),
             (&efi, Op::Delete, "", Why::Efi),
             (&efi, Op::Label { text: "x".into() }, "", Why::Efi),
         ] {
@@ -399,6 +400,19 @@ mod tests {
     }
 
     #[test]
+    fn full_format_is_explicit_and_rechecks_the_volume() {
+        let mut s = fake();
+        let d = part(&s.layout, |p| p.letter == Some('D'));
+        let op = Op::Format { full: true, fs: Fs::ExFat, label: "Data".into() };
+        let request = req(&s.layout, &d, op, "D");
+        assert_eq!(go(&mut s, &request).0, Ok(()));
+        assert_eq!(s.calls, ["layout", "full D exFAT Data"]);
+        s.layout.disks[0].parts.iter_mut().find(|p| p.key == d.key).unwrap().guid.clear();
+        assert!(go(&mut s, &request).0.is_err());
+        assert_eq!(s.calls.len(), 3);
+    }
+
+    #[test]
     fn delete_label_and_format_do_one_thing_each() {
         let mut s = fake();
         let d = part(&s.layout, |p| p.letter == Some('D'));
@@ -406,7 +420,7 @@ mod tests {
         assert_eq!(go(&mut s, &req(&l, &d, Op::Delete, "D")).0, Ok(()));
         assert_eq!(go(&mut s, &req(&l, &d, Op::Label { text: " Data ".into() }, "")).0, Ok(()));
         assert_eq!(go(&mut s, &req(&l, &d, Op::Label { text: "x".repeat(33) }, "")).0, Err(Fail::Refused(Why::LabelTooLong)));
-        let format = || Op::Format { fs: Fs::Ntfs, label: " Data ".into() };
+        let format = || Op::Format { full: false, fs: Fs::Ntfs, label: " Data ".into() };
         for wrong in ["", "C"] {
             assert_eq!(go(&mut s, &req(&l, &d, format(), wrong)).0, Err(Fail::Refused(Why::WrongLetter)));
         }

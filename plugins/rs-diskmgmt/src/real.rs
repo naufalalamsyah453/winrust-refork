@@ -76,9 +76,9 @@ impl Storage for Real {
         self.wmi.call(&d, "MSFT_Disk", "CreatePartition", &[("Size", Arg::U64(size)), ("Offset", Arg::U64(offset)), ("DriveLetter", Arg::Char(letter))]).map(drop)
     }
 
-    fn format_volume(&mut self, letter: char, expected: Option<&str>, fs: Fs, label: &str) -> Result<(), String> {
+    fn format_volume(&mut self, letter: char, expected: Option<&str>, full: bool, fs: Fs, label: &str) -> Result<(), String> {
         let v = self.volume(letter, expected)?;
-        self.wmi.call(&v, "MSFT_Volume", "Format", &[("FileSystem", Arg::Text(fs.name())), ("FileSystemLabel", Arg::Text(label)), ("Full", Arg::Bool(false))]).map(drop)
+        self.wmi.call(&v, "MSFT_Volume", "Format", &[("FileSystem", Arg::Text(fs.name())), ("FileSystemLabel", Arg::Text(label)), ("Full", Arg::Bool(full))]).map(drop)
     }
 
 
