@@ -52,6 +52,7 @@
 
 | Milestone | Scope |
 | --- | --- |
+| v0.8.92 | In-app window screenshots, elevated Alt+Tab handling and physical disk outlines. |
 | v0.8.91 | Start and screenshot shortcuts, window capture, clearer disk actions and automatic tray arrow visibility. |
 | v0.8.90 | Compact system tools, Defender exclusion review, in-app volume formatting and remote access controls. |
 | v0.8.89 | Live transparent window transitions, native boot and startup controls, and app coverage review. |
@@ -102,6 +103,12 @@
 | [v0.8.38](https://github.com/naufalalamsyah453/winrust-refork/releases/tag/v0.8.38) | Administration, interactive DxDiag routing, standard file dialog assistance and multiselect. |
 | [v0.8.37](https://github.com/naufalalamsyah453/winrust-refork/releases/tag/v0.8.37) | Published from [PR #3](https://github.com/naufalalamsyah453/winrust-refork/pull/3). P0 baseline and the P1 features below. |
 | Next | Desktop checks of the COM file picker (events, customization), P3 and wider picker compatibility. Third-party notifications remain deferred. |
+
+### Changes in v0.8.92
+
+- WinRust windows render their own screenshots after the caption menu closes. The taskbar also requests this path when Windows permits it.
+- Elevated WinRust windows forward Alt+Tab and Alt+Shift+Tab to the WinRust switcher while active.
+- Disk Management groups each physical disk, partition map and volume list inside one outline.
 
 ### Changes in v0.8.91
 

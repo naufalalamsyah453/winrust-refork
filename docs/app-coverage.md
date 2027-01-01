@@ -1,6 +1,6 @@
 # WinRust REfork app coverage
 
-Source review for v0.8.91. The table covers all 21 plugin directories and the separate utilities in Settings. The last column identifies limits or concrete test targets. A test target does not imply that a feature is missing. Windows CI does not exercise real boot changes, UAC consent, hardware or visual transitions.
+Source review for v0.8.92. The table covers all 21 plugin directories and the separate utilities in Settings. The last column identifies limits or concrete test targets. A test target does not imply that a feature is missing. Windows CI does not exercise real boot changes, UAC consent, hardware or visual transitions.
 
 | Component and source | Implemented paths | Limit or next verification |
 |---|---|---|
