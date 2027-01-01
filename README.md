@@ -52,6 +52,7 @@
 
 | Milestone | Scope |
 | --- | --- |
+| v0.8.98 | Fix: text no longer shakes or moves when numbers or other text change (all WinRust windows): digits are tabular by default, and text starts on a whole device pixel. |
 | v0.8.97 | Lock Properties dimensions during file and folder size calculations. |
 | v0.8.96 | Fix: one empty frame when a transparent window is restored from its taskbar icon; fix: a flash of another window when the WinRust file picker closes. |
 | v0.8.95 | WinRust fallback menus for desktop icons and the Recycle Bin. |
@@ -108,6 +109,10 @@
 | [v0.8.38](https://github.com/naufalalamsyah453/winrust-refork/releases/tag/v0.8.38) | Administration, interactive DxDiag routing, standard file dialog assistance and multiselect. |
 | [v0.8.37](https://github.com/naufalalamsyah453/winrust-refork/releases/tag/v0.8.37) | Published from [PR #3](https://github.com/naufalalamsyah453/winrust-refork/pull/3). P0 baseline and the P1 features below. |
 | Next | Desktop checks of the COM file picker (events, customization), P3 and wider picker compatibility. Third-party notifications remain deferred. |
+
+### Changes in v0.8.98
+
+- **Text that trembled when something else changed.** In the built-in Inter the proportional digit "1" is about a third narrower than "0", so every count, size, percentage or clock that changed moved the text beside it. Every text style now draws tabular (fixed-width) digits unless it asks for `Font::proportional()`. Text is also drawn so that its first glyph starts on a whole device pixel (`snap_to_pixel`, left, centred and right aligned, and wrapped text): a string that starts between two pixels is rasterised differently at each position, which shimmers as soon as a box moves by a fraction. This is in the shared `winrust-ui` canvas, so it applies to every WinRust window. Not covered: the terminal's cell grid and the editor paragraphs, which draw their own text. A caret or selection in a text field can be up to half a pixel off the snapped glyphs.
 
 ### Changes in v0.8.97
 

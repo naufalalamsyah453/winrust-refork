@@ -338,3 +338,13 @@ Laporan user (dua video). Video 1 (`Recording_2027-01-01_124620`), frame per fra
 Video 2 (`Recording_2027-01-01_124717`): pada 30 fps tidak tampak jendela lain di depan saat picker menutup; yang terlihat hanya fade-out picker dan ikon taskbar Firefox yang menyala. Dugaan (belum terbukti): `file_assist.rs::closed_or_asking`/`settle` memeriksa tiap 25 ms (tidur minimal satu tick timer 15 ms), sehingga Windows sempat mengaktifkan jendela berikutnya di urutan z sebelum `force_foreground(owner)`. Kini `wait_until` memeriksa tanpa tidur selama 300 ms pertama (CPU satu inti sebentar), lalu tiap 10 ms.
 
 BELUM dicoba di desktop. Bila flash masih ada setelah ini, perlu tahu jendela mana yang sempat tampil (video dengan frame rate lebih tinggi atau nama jendelanya).
+
+## Teks bergetar saat isi berubah (v0.8.98) · 1 Januari 2027
+
+Laporan user: di Properties ukuran jendela sudah tetap, tetapi saat isi dinamis berganti, teks lain ikut bergetar dan bergeser; juga terjadi di semua komponen WinRust.
+
+Akar masalah (dari kode, belum terlihat di desktop): `Font::new` membuat digit proporsional. Di Inter tertanam, "1" lebih sempit sekitar sepertiga dari "0" (lebar bawaan 833 vs 1292 per 2048 em; subset font masih punya fitur `tnum`), jadi setiap angka yang berubah menggeser teks di sebelahnya. Selain itu `draw_text` menggambar di x pecahan piksel (Direct2D hanya membulatkan sumbu vertikal secara bawaan), sehingga teks yang bergeser sebagian piksel dirasterisasi berbeda di tiap posisi dan tampak bergetar.
+
+Perbaikan di `ui/src/gfx/text.rs` (berlaku untuk semua jendela): digit tabular menjadi bawaan (`Font::proportional()` untuk yang sengaja proporsional), dan awal glyph pertama dibulatkan ke piksel perangkat utuh (`snap_to_pixel`/`pixel_shift`; untuk rata tengah dan kanan memakai `DWRITE_TEXT_METRICS.left`; teks terbungkus juga). Tes CI: pembulatan murni, lebar digit sama pada bobot 400 dan 600 (dan berbeda bila proporsional), serta gambar yang identik untuk kotak di 10.0, 10.2 dan 10.4 px.
+
+BELUM dicoba di desktop. Belum tercakup: grid sel terminal dan paragraf editor (menggambar teks sendiri); caret dan seleksi di kolom teks bisa selisih hingga setengah piksel dari glyph yang dibulatkan. Angka yang berganti jumlah digitnya (9 menjadi 10) tetap mengubah lebar teks; bila masih terlihat, perlu tahu komponen dan string yang tepat.
