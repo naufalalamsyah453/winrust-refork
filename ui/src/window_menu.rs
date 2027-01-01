@@ -3,6 +3,58 @@ use crate::{frame::Cx, widgets::overlay::MenuItem};
 use windows_sys::Win32::{Foundation::HWND, UI::WindowsAndMessaging::*};
 
 pub(crate) const TAG: u32 = 0x57434150;
+// These messages also serve the global hook. Only keys delivered to the
+// focused window can take this path. The hook normally consumes the chord.
+pub const START_KEY: u32 = WM_APP + 10;
+pub const SNIP_KEY: u32 = WM_APP + 13;
+pub const RUN_KEY: u32 = WM_APP + 129;
+
+#[derive(Default)]
+pub(crate) struct ShellKeys {
+    lone: Option<u32>,
+}
+
+impl ShellKeys {
+    pub(crate) fn key(&mut self, vk:u32, down:bool, repeat:bool, win:bool, shift:bool, other:bool) -> Option<(u32,usize)> {
+        if matches!(vk,0x5b|0x5c) {
+            if !down {
+                return (self.lone.take()==Some(vk)).then_some((START_KEY,1));
+            }
+            if !repeat {self.lone=(!shift && !other && self.lone.is_none()).then_some(vk);}
+            return None;
+        }
+        // Print Screen is often delivered as a release only. The bar decides
+        // whether Explorer already owns it.
+        if !down && vk==0x2c && !other && !win && !shift {return Some((SNIP_KEY,5))}
+        if !down {return None}
+        self.lone=None;
+        if repeat || other {return None}
+        match (win,shift,vk) {
+            (true,true,0x53)=>Some((SNIP_KEY,0)),
+            (true,true,0x52)=>Some((SNIP_KEY,3)),
+            (true,false,0x52)=>Some((RUN_KEY,0)),
+            _=>None,
+        }
+    }
+}
+
+#[test]
+fn shortcut_release_never_opens_start_after_a_chord() {
+    let mut keys=ShellKeys::default();
+    for win in [0x5b,0x5c] {
+        assert_eq!(keys.key(win,true,false,true,false,false),None);
+        assert_eq!(keys.key(win,false,false,false,false,false),Some((START_KEY,1)));
+        keys.key(win,true,false,true,false,false);
+        assert_eq!(keys.key(0x53,true,false,true,true,false),Some((SNIP_KEY,0)));
+        assert_eq!(keys.key(0x53,true,true,true,true,false),None);
+        assert_eq!(keys.key(win,false,false,false,false,false),None);
+        assert_eq!(keys.key(0x52,true,false,true,true,false),Some((SNIP_KEY,3)));
+        assert_eq!(keys.key(0x52,true,false,true,false,false),Some((RUN_KEY,0)));
+        assert_eq!(keys.key(0x53,true,false,false,true,false),None);
+        assert_eq!(keys.key(0x2c,false,false,false,false,false),Some((SNIP_KEY,5)));
+    }
+}
+
 pub const REQUEST: u32 = WM_APP + 126;
 pub const RECORD: usize = 1;
 pub const SHOT: usize = 2;
@@ -69,6 +121,7 @@ pub fn take_request(window: isize, action: usize) -> bool {
     // SAFETY: the property is a scalar, never a pointer to process memory.
     unsafe {
         matches!(action, RECORD | SHOT) && window != 0 && GetForegroundWindow() == window as HWND
+            && !GetPropW(window as HWND, windows::core::w!("WinRust.ClientFrame").0).is_null()
             && GetPropW(window as HWND, REQUESTED) as usize == action && !excluded(window)
     }
 }
@@ -81,6 +134,8 @@ pub(crate) fn command(window: isize, choice: usize, cx: &mut Cx) {
         match choice {
             RECORD | SHOT if !hidden => {
                 let bar = FindWindowW(windows::core::w!("topbar").0, std::ptr::null());
+                // A non-activating caption click may leave the previous app in front.
+                if GetForegroundWindow()!=h { SetForegroundWindow(h); }
                 let mut accepted = 0;
                 if !bar.is_null() && SetPropW(h, REQUESTED, choice as _) != 0 {
                     SendMessageTimeoutW(bar,REQUEST,choice,window,SMTO_ABORTIFHUNG | SMTO_BLOCK,500,&mut accepted);

@@ -167,11 +167,12 @@ fn disks(v: &mut View, c: &mut Canvas<'_>, f: &mut Frame<'_>, r: Rect) {
         return;
     }
     let inner = r.w - 40.0;
-    let content = 8.0 + v.layout.disks.iter().map(|d| 16.0 + HEAD_H + 12.0 + SEG_H + 8.0 + rows_height(d)).sum::<f32>() + 20.0;
+    let content = 32.0 + v.layout.disks.iter().map(|d| 16.0 + HEAD_H + 12.0 + SEG_H + 8.0 + rows_height(d)).sum::<f32>() + 20.0;
     let (layout, sel, busy, admin) = (&v.layout, v.sel, v.op.is_some(), v.admin);
     let create_ok = |p: &Part| layout.disk(p.key.disk).is_some_and(|d| rules::check(Act::Create, p, d, admin).is_ok());
     scroll::scroll(c, f, ID_LEFT, r, &mut v.left, content, |c, f, view| {
-        let mut y = 8.0;
+        c.text_fit(texts::select_hint(), Rect::new(r.x+20.,view.at(10.),inner,22.), BODY,T2,Align::Start);
+        let mut y = 32.0;
         let mut flat = 0usize;
         for (di, d) in layout.disks.iter().enumerate() {
             y += 16.0;
@@ -357,7 +358,9 @@ fn vol_row(c: &mut Canvas<'_>, f: &mut Frame<'_>, p: &Part, d: &Disk, r: Rect, i
     let cell = c.mono_cell(12.5, 1.0);
     let lw = cell.0 * letter.chars().count() as f32;
     c.mono_text(&letter, b.cx() - lw / 2.0, b.cy() - cell.1 / 2.0, cell, 12.5, true, false, ti);
-    // at the right: "444 GB free of 800 GB" in 188, the bar of 112 before it
+    // Give the name and file system priority when the window is narrow.
+    let meter = r.w >= 570.;
+    f.tip(format!("{} · {} · {}", texts::disk(d.number), View::name(p), crate::size::text(p.size)));
     let right = Rect::new(r.x + r.w - 12.0 - 188.0, r.y, 188.0, r.h);
     let size = crate::size::text(p.size);
     if let Some(used) = p.used {
@@ -367,16 +370,18 @@ fn vol_row(c: &mut Canvas<'_>, f: &mut Frame<'_>, p: &Part, d: &Disk, r: Rect, i
         let fw = c.measure(&free, BODY.tabular()).ceil();
         c.text(&of, Rect::new(right.x + right.w - ow, r.y, ow, r.h), BODY.tabular(), T3, Align::Start);
         c.text_fit(&free, Rect::new((right.x + right.w - ow - fw).max(right.x), r.y, fw.min(right.w - ow), r.h), BODY.tabular(), T1, Align::Start);
-        let bar = Rect::new(right.x - 12.0 - 112.0, r.cy() - 2.0, 112.0, 4.0);
-        c.fill(bar, 2.0, ink(0.1));
-        let pct = if p.size == 0 { 0.0 } else { (used as f64 / p.size as f64).min(1.0) as f32 };
-        c.fill(Rect::new(bar.x, bar.y, bar.w * pct, 4.0), 2.0, bar_fill(h));
+        if meter {
+            let bar = Rect::new(right.x - 12.0 - 112.0, r.cy() - 2.0, 112.0, 4.0);
+            c.fill(bar, 2.0, ink(0.1));
+            let pct = if p.size == 0 { 0.0 } else { (used as f64 / p.size as f64).min(1.0) as f32 };
+            c.fill(Rect::new(bar.x, bar.y, bar.w * pct, 4.0), 2.0, bar_fill(h));
+        }
     } else {
         c.text(&size, right, BODY.tabular(), T3, Align::End);
     }
     // the name, its file system and its tag
     let x0 = b.x + 36.0 + 12.0;
-    let x1 = right.x - 12.0 - 112.0 - 12.0;
+    let x1 = right.x - if meter { 136. } else { 12. };
     let name = if p.label.trim().is_empty() { texts::volume() } else { p.label.trim() };
     let nw = c.measure(name, STRONG).ceil().min((x1 - x0).max(0.0));
     c.text_fit(name, Rect::new(x0, r.y, nw, r.h), STRONG, T1, Align::Start);
@@ -385,7 +390,6 @@ fn vol_row(c: &mut Canvas<'_>, f: &mut Frame<'_>, p: &Part, d: &Disk, r: Rect, i
     if p.holds.windows {
         extra.push(format!("· {}", texts::system_tag()));
     }
-    let _ = d;
     for s in extra {
         let w = c.measure(&s, SMALL).ceil();
         if x + w > x1 {
@@ -462,7 +466,7 @@ fn list_hint(a: Act, p: &Part) -> String {
         Act::Letter => p.letter.map_or_else(|| "—".to_owned(), |l| format!("{l}:")),
         Act::Label if p.label.trim().is_empty() => texts::none().to_owned(),
         Act::Label => p.label.trim().to_owned(),
-        Act::Format => p.fs.clone(),
+        Act::Format | Act::Delete => texts::erases_files().to_owned(),
         _ => String::new(),
     }
 }
@@ -615,12 +619,15 @@ fn aside_content(v: &View, c: &mut Canvas<'_>, f: &mut Frame<'_>, x: f32, w: f32
     }
     let acts: Vec<(usize, Act)> = LIST.iter().copied().enumerate().filter(|(_, a)| v.allowed(*a).is_ok()).collect();
     if !acts.is_empty() {
-        y += 16.0;
-        let card = Rect::new(x, at(y), w, acts.len() as f32 * 40.0);
+        y += 14.0;
+        let target = p.letter.map_or_else(|| View::name(p), |l| format!("{l}:"));
+        c.text_fit(&texts::actions_for(&target), Rect::new(x,at(y),w,20.),STRONG,T1,Align::Start);
+        y += 26.;
+        let card = Rect::new(x, at(y), w, acts.len() as f32 * 36.0);
         c.fill(card, 12.0, ink(0.045));
         c.ring(card.inset(0.5), 11.5, 1.0, ink(0.05));
         for (k, (i, a)) in acts.iter().enumerate() {
-            let rr = Rect::new(x, card.y + k as f32 * 40.0, w, 40.0);
+            let rr = Rect::new(x, card.y + k as f32 * 36.0, w, 36.0);
             if k > 0 {
                 c.fill(Rect::new(x, rr.y, w, 1.0), 0.0, ink(0.06));
             }
@@ -635,15 +642,16 @@ fn aside_content(v: &View, c: &mut Canvas<'_>, f: &mut Frame<'_>, x: f32, w: f32
                     let rad = if first || last { 12.0 } else { 0.0 };
                     c.clipped(rr, |c| c.fill(Rect::new(rr.x, rr.y - if first { 0.0 } else { 12.0 }, rr.w, rr.h + if first && last { 0.0 } else { 12.0 }), rad, ink(0.04 * hot.hover)));
                 }
-                let col = if *a == Act::Delete { winrust_ui::widgets::look::RED } else { T1 };
+                let destructive = matches!(*a, Act::Delete | Act::Format);
+                let col = if destructive { winrust_ui::widgets::look::RED } else { T1 };
                 let hint = list_hint(*a, p);
-                let hw = c.measure(&hint, NOTE.tabular()).ceil().min(140.0);
+                let hw = c.measure(&hint, NOTE.tabular()).ceil().min(rr.w * 0.37);
                 let label = list_label(*a);
                 c.text_fit(label, Rect::new(rr.x + 14.0, rr.y, rr.w - 14.0 - 10.0 - 12.0 - 8.0 - hw - 8.0, rr.h), BODY, col, Align::Start);
                 if hw > 0.0 {
-                    c.text_fit(&hint, Rect::new(rr.x + rr.w - 10.0 - 12.0 - 8.0 - hw, rr.y, hw, rr.h), NOTE.tabular(), T3, Align::End);
+                    c.text_fit(&hint, Rect::new(rr.x + rr.w - 10.0 - 12.0 - 8.0 - hw, rr.y, hw, rr.h), NOTE.tabular(), if destructive { col } else { T3 }, Align::End);
                 }
-                c.icon(CHEVRON, (rr.x + rr.w - 10.0 - 6.0 + 2.0 * hot.hover, rr.cy()), 12.0, 2.4, if *a == Act::Delete { col } else { T3.mix(T1, hot.hover) }, 0.0);
+                c.icon(CHEVRON, (rr.x + rr.w - 10.0 - 6.0 + 2.0 * hot.hover, rr.cy()), 12.0, 2.4, if destructive { col } else { T3.mix(T1, hot.hover) }, 0.0);
             });
             if hot.focus {
                 c.ring(rr.inset(0.75), 6.0, 1.5, accent());

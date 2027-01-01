@@ -115,6 +115,7 @@ impl View {
     }
 
     pub fn select(&mut self, k: Key) {
+        if self.sel != Some(k) { self.right = Scroll::default(); }
         self.sel = Some(k);
         if let (Some(p), Some(path)) = (self.selected(), &self.store)
             && !p.guid.is_empty()

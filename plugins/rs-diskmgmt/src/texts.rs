@@ -117,10 +117,10 @@ pub fn act_resize() -> &'static str {
     t!("Изменить размер", "Resize", ja: "サイズ変更", pt: "Redimensionar", zh: "调整大小")
 }
 pub fn act_letter() -> &'static str {
-    t!("Изменить букву", "Change letter", ja: "ドライブ文字の変更", pt: "Alterar letra", zh: "更改驱动器号")
+    t!("Изменить букву", "Change drive letter", ja: "ドライブ文字の変更", pt: "Alterar letra", zh: "更改驱动器号")
 }
 pub fn act_label() -> &'static str {
-    t!("Изменить метку", "Change label", ja: "ラベルの変更", pt: "Alterar rótulo", zh: "更改卷标")
+    t!("Изменить метку", "Rename volume", ja: "ラベルの変更", pt: "Alterar rótulo", zh: "更改卷标")
 }
 pub fn act_format() -> &'static str {
     t!("Форматировать", "Format", ja: "フォーマット", pt: "Formatar", zh: "格式化")
@@ -136,6 +136,15 @@ pub fn after_volume(size: &str) -> String {
 }
 pub fn extend() -> &'static str {
     t!("Расширить", "Extend", ja: "拡張", pt: "Estender", zh: "扩展")
+}
+pub fn select_hint() -> &'static str {
+    t!("Выберите раздел на схеме или в списке", "Select a partition on the map or in the list", ja: "図または一覧からパーティションを選択", pt: "Selecione uma partição no mapa ou na lista", zh: "在磁盘图或列表中选择分区")
+}
+pub fn actions_for(target: &str) -> String {
+    tf!("Действия · {}", "Actions for {}", ja: "{} の操作", pt: "Ações para {}", zh: "操作 · {}", target)
+}
+pub fn erases_files() -> &'static str {
+    t!("Удаляет файлы", "Erases files", ja: "データ消去", pt: "Apaga arquivos", zh: "清除文件")
 }
 pub fn details() -> &'static str {
     t!("Сведения", "Details", ja: "詳細", pt: "Detalhes", zh: "详细信息")

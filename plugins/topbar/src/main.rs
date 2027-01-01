@@ -171,7 +171,8 @@ const CALLBACK: u32 = WM_APP + 1;
 const WM_MOUSELEAVE: u32 = 0x02A3; // not exported under the enabled features
 const NO_WINDOW: u32 = 0x0800_0000;
 // hit-test keys (Start 0, app buttons >= 1, tray slots TAPP + n): see ui::bar::keys
-const WIN_START: u32 = WM_APP + 10; // posted by the keyboard hook: Win key pressed alone
+static HOOK_WIN_UP: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(u32::MAX);
+const WIN_START: u32 = winrust_ui::window_menu::START_KEY; // posted by the keyboard hook: Win key pressed alone
 const ALT_TAB: u32 = WM_APP + 11; // posted by the keyboard hook: Alt+Tab (wp 1 = Shift held: backwards)
 const ALT_UP: u32 = WM_APP + 12; // posted by the keyboard hook: Alt released while switching (wp 1 = Esc: cancel)
 static SWITCHING: AtomicBool = AtomicBool::new(false); // Alt+Tab switcher open (the hook thread reads it)
@@ -188,7 +189,7 @@ const NEXT_LANG: u32 = WM_APP + 16; // posted by the keyboard hook: Win+Space wi
 const VOLKEY: u32 = WM_APP + 14; // posted by the keyboard hook: a volume key (wp 0 up, 1 down, 2 mute)
 const WIN_V: u32 = WM_APP + 18; // posted by the keyboard hook: Win+V with no explorer (our clipboard history, #171)
 const ALT_SPACE: u32 = WM_APP + 19; // posted by the keyboard hook: Alt+Space = our search panel (not rs-launcher's card)
-const SNIP: u32 = WM_APP + 13; // posted by the keyboard hook: PrtSc / Win+Shift+S with no explorer to handle them
+const SNIP: u32 = winrust_ui::window_menu::SNIP_KEY; // posted by the keyboard hook: PrtSc / Win+Shift+S with no explorer to handle them
 static EXPLORER_UP: AtomicBool = AtomicBool::new(true); // explorer's taskbar exists (it handles PrtSc itself then); refreshed by the bar
 static SHELL_EXPLORER: AtomicBool = AtomicBool::new(true); // Explorer is the shell, even without a taskbar of its own (#400)
 
@@ -1093,6 +1094,8 @@ fn run() {
         bars::appbar_register(&main_bar);
         EXP_TRAY.set(tray()[0]);
         // the taskman role (see taskman_sync); Explorer lending messages may come from an unelevated Settings
+        // Only the foreground owner with a matching pending request can capture itself.
+        ChangeWindowMessageFilterEx(hwnd, winrust_ui::window_menu::REQUEST, MSGFLT_ALLOW, null_mut());
         ChangeWindowMessageFilterEx(hwnd, LEND_MSG.get(), MSGFLT_ALLOW, null_mut());
         taskman_sync(hwnd);
         // window events for the shell (minimize target, HSHELL_FLASH): also next to explorer, whose taskbar we hide

@@ -579,18 +579,24 @@ impl Host {
         let kind = if record { Kind::Rec } else { Kind::Shot };
         if !can_open(kind,self.starting.is_some(),self.count.is_some(),self.pick.is_some(),self.rec.is_some()) {
             if record { outcome(Outcome::RecFailed("Finish the current capture first".into())); }
+            else { outcome(Outcome::ShotFailed); }
             return;
         }
         let mut opts = load_opts();
         opts.kind = kind;
         opts.mode = Mode::Window;
         if !record {
+            use windows_sys::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId;
+            let owner = GetWindowThreadProcessId(hwnd as _, std::ptr::null_mut());
             thread::spawn(move || unsafe {
                 // Allow the menu dismissal to reach the compositor before requesting a frame.
                 thread::sleep(Duration::from_millis(140));
                 let _ = DwmFlush();
+                let valid = || owner!=0 && GetWindowThreadProcessId(hwnd as _,std::ptr::null_mut())==owner
+                    && !winrust_ui::window_menu::excluded(hwnd);
+                if !valid() {return outcome(Outcome::ShotFailed)}
                 match rec::window_shot(hwnd) {
-                    Ok((px,w,h)) if !winrust_ui::window_menu::excluded(hwnd) => deliver_now(px,(w,h),opts,false),
+                    Ok((px,w,h)) if valid() => deliver_now(px,(w,h),opts,false),
                     _ => outcome(Outcome::ShotFailed),
                 }
             });

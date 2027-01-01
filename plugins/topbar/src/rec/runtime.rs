@@ -171,7 +171,13 @@ pub fn window_shot(hwnd: isize) -> Result<(Vec<u32>,i32,i32),String> {
         let mut pixels = vec![0u8; w as usize*h as usize*4];
         let start = Instant::now();
         while !capture.update(&mut pixels)? {
-            if start.elapsed() > Duration::from_secs(2) { return Err("Window did not deliver a frame".into()); }
+            if start.elapsed() > Duration::from_secs(2) {
+                // Only an authorized session with no frame can retry via WM_PRINT.
+                // Never crop the desktop or retry access-denied errors.
+                drop(capture);
+                if winrust_ui::window_menu::excluded(hwnd) {return Err("Capture disabled".into())}
+                return PrintSource::new(hwnd)?.next();
+            }
             thread::sleep(Duration::from_millis(10));
         }
         let px = pixels.chunks_exact(4).map(|p| u32::from_le_bytes([p[0],p[1],p[2],255])).collect();

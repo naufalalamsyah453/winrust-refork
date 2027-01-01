@@ -196,6 +196,7 @@ const WM_MOUSELEAVE: u32 = 0x02A3;
 const HT_CLIENT: LRESULT = 1;
 
 pub(crate) struct Host {
+    shell_keys: crate::window_menu::ShellKeys,
     pub(crate) hwnd: HWND,
     shadow: HWND,
     pub(crate) core: Core,
@@ -1156,6 +1157,25 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
         });
         return 0;
     }
+    if msg == WM_KILLFOCUS || (msg == WM_ACTIVATE && (wp & 0xffff) as u32 == WA_INACTIVE) {
+        with(hwnd, |h| h.shell_keys=Default::default());
+    }
+    if matches!(msg,WM_KEYDOWN|WM_SYSKEYDOWN|WM_KEYUP|WM_SYSKEYUP) {
+        let down=matches!(msg,WM_KEYDOWN|WM_SYSKEYDOWN);
+        let (m,alt)=mods();
+        // SAFETY: read this input queue only. Never forward text or arbitrary key codes.
+        let win=unsafe {GetKeyState(0x5b)<0 || GetKeyState(0x5c)<0};
+        let command=with(hwnd,|h| h.shell_keys.key(wp as u32,down,lp & (1<<30)!=0,win,m.shift,m.ctrl||alt)).flatten();
+        if let Some((message,arg))=command {
+            // SAFETY: fixed scalar commands, no borrowed data across processes.
+            unsafe {
+                let bar=FindWindowW(wide("topbar").as_ptr(),null());
+                if !bar.is_null() && GetForegroundWindow()==hwnd && PostMessageW(bar,message,arg,GetMessageTime() as isize)!=0 && down {
+                    return 0;
+                }
+            }
+        }
+    }
     if msg == crate::window_menu::SET_PRIVACY {
         // Accept only a live taskbar command naming this window and the desired state.
         let bar = unsafe { FindWindowW(wide("topbar").as_ptr(),null()) };
@@ -2033,6 +2053,7 @@ pub(crate) fn create(app: Box<dyn App>, o: &Options, composed: bool, at: Option<
         let mut core = Core::new(app, o.size, real as f32 / 96.0, anim::now_ms());
         core.hwnd = hwnd as isize;
         let host = Host {
+            shell_keys: Default::default(),
             hwnd,
             shadow,
             core,

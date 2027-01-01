@@ -321,7 +321,12 @@ pub(crate) unsafe extern "system" fn kb_hook(n: i32, w: WPARAM, l: LPARAM) -> LR
             if k.vkCode == VK_LWIN as u32 || k.vkCode == VK_RWIN as u32 {
                 if down {
                     WIN_ALONE.store(true, Relaxed);
-                } else if WIN_ALONE.swap(false, Relaxed) {
+                } else if {
+                    // Even a chord may leave a real Win release for the app when
+                    // synthetic input is blocked. Match the original input timestamp.
+                    HOOK_WIN_UP.store(k.time, Relaxed);
+                    WIN_ALONE.swap(false, Relaxed)
+                } {
                     // A lone Win *release* is what opens Windows' own Start. An E8 sent from here used to be queued behind
                     // the release already being dispatched, so the shell sometimes saw no other key in time and opened its
                     // Start on top of ours. Swallow the real release and hand the shell an E8 and then a synthetic Win-up:

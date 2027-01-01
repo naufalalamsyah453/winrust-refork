@@ -313,6 +313,8 @@ unsafe fn bar_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
             InvalidateRect(hwnd, null(), 0); // the label shows the new language right away
         }
         pacing::FRAME => { if pacing::received(hwnd as isize) { redraw(hwnd); } }
+        winrust_ui::window_menu::RUN_KEY => { run_box(); }
+        WIN_START if wp == 1 && lp as u32 == HOOK_WIN_UP.load(Relaxed) => return 0,
         WIN_START => {
             ui::panel::forget_deact(); // a Win press right after Start closed (by losing the focus) must open it again
             start_toggle();
@@ -341,6 +343,9 @@ unsafe fn bar_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
                 snip::capture_window(lp,wp == winrust_ui::window_menu::RECORD);
                 return 1;
             }
+        }
+        SNIP if wp == 5 => {
+            if !EXPLORER_UP.load(Relaxed) { PostMessageW(hwnd, SNIP, 1, 0); }
         }
         SNIP if wp == 1 && i18n::style::PRTSC_REGION.get() => snip::open(ui::snip::Kind::Shot), // PrtSc picks a region
         SNIP if wp == 1 => screenshot_notice(hwnd),
