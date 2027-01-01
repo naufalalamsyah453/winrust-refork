@@ -383,6 +383,8 @@ Open **Settings → About → Administration**. Review each change and confirm i
 | Diagnostics | Launch DirectX Diagnostics to inspect and export a local report. |
 | Firefox image export | The [optional Firefox integration](integrations/firefox/README.md) adds a separate Save image as (WinRust) command. |
 
+See the [selected feature roadmap](docs/selected-roadmap.md) for current priorities and acceptance checks.
+
 See the [full roadmap and manual test matrix](docs/full-replacement-roadmap.md) for limitations, including recovery and device transfers. The [development archive](docs/development-history.md) preserves earlier handovers and build results.
 
 ## Features

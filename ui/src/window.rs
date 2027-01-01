@@ -308,6 +308,16 @@ fn popup_rect(work: RECT, size: (i32,i32)) -> (i32,i32,i32,i32) {
     (work.left+(aw-w)/2,work.top+(ah-h)/2,w,h)
 }
 
+// Popups have no non-client frame. Reuse the initial placement limits on
+// every subsequent size check, even when content scales down to fit.
+fn fixed_client_px(size: (f32, f32), scale: f32, work: Option<RECT>) -> (i32, i32) {
+    let px = ((size.0 * scale).round() as i32, (size.1 * scale).round() as i32);
+    work.map_or(px, |area| {
+        let (_, _, w, h) = popup_rect(area, px);
+        (w, h)
+    })
+}
+
 fn client_px(hwnd: HWND) -> (i32, i32) {
     let mut r = RECT { left: 0, top: 0, right: 0, bottom: 0 };
     // SAFETY: a query on our own window into a local.
@@ -576,7 +586,7 @@ impl Host {
             self.lost = false;
         }
         let native_scale = self.dpi.max(1) as f32 / 96.0;
-        let s = if self.core.app.fixed_size().is_some() {
+        let s = if self.core.app.fixed_size().is_some() && !self.core.app.popup() {
             native_scale
         } else {
             responsive_scale(native_scale, (w, h), self.core.app.min_size())
@@ -811,10 +821,11 @@ impl Host {
 
     /// The client area of a window that has one size only (`App::fixed_size`), device pixels; None while it is minimized.
     fn fixed_px(&self) -> Option<(i32, i32)> {
-        let (w, h) = self.core.app.fixed_size()?;
-        let s = self.core.scale;
+        let size = self.core.app.fixed_size()?;
         // SAFETY: a plain query on our own window.
-        (unsafe { IsIconic(self.hwnd) } == 0).then(|| ((w * s).round() as i32, (h * s).round() as i32))
+        if unsafe { IsIconic(self.hwnd) } != 0 { return None; }
+        let work = self.core.app.popup().then(|| monitor_work(self.hwnd)).flatten();
+        Some(fixed_client_px(size, self.dpi.max(1) as f32 / 96.0, work))
     }
 
     fn set_dpi(&mut self, dpi: u32) {
@@ -987,7 +998,7 @@ pub(crate) enum Deferred {
 /// Gives the window the client area `w` x `h`: the top left corner stays, unless the window would reach past the right or the lower edge of
 /// the work area.
 fn apply_size(hwnd: HWND, w: i32, h: i32) {
-    let Some(fr) = with(hwnd, |x| if x.composed { frame_px(x.dpi) } else { 0 }) else { return };
+    let Some(fr) = with(hwnd, |x| if x.composed && !x.core.app.popup() { frame_px(x.dpi) } else { 0 }) else { return };
     // SAFETY: calls on our own window and the monitor it is on, made with no borrow of the host held (the last one sends WM_SIZE).
     unsafe {
         let (mut r, mut mi): (RECT, MONITORINFO) = std::mem::zeroed();
@@ -1510,12 +1521,12 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
             if let Some((mw, mh, fr, composed, full, fixed)) = with(hwnd, |h| {
                 let fixed = h.core.app.fixed_size();
                 let dpi_scale = h.dpi.max(1) as f32 / 96.0;
-                let (mw, mh) = if let Some((w, h)) = fixed {
-                    ((w * dpi_scale).round() as i32, (h * dpi_scale).round() as i32)
+                let (mw, mh) = if let Some(size) = fixed {
+                    fixed_client_px(size, dpi_scale, h.core.app.popup().then(|| monitor_work(hwnd)).flatten())
                 } else {
                     responsive_min_px(h.core.app.min_size(), dpi_scale, monitor_work(hwnd))
                 };
-                (mw, mh, frame_px(h.dpi), h.composed, (h.stand == Stand::Full).then_some(h.full_size), fixed.is_some())
+                (mw, mh, frame_px(h.dpi), h.composed && !(fixed.is_some() && h.core.app.popup()), (h.stand == Stand::Full).then_some(h.full_size), fixed.is_some())
             }) {
                 // SAFETY: lParam points to this message's MINMAXINFO.
                 unsafe {
@@ -2552,6 +2563,17 @@ mod responsive_tile_tests {
 #[cfg(test)]
 mod popup_tests {
     use super::*;
+    #[test]
+    fn fixed_popup_redraw_matches_initial_placement() {
+        let work = RECT { left: -1024, top: 0, right: 0, bottom: 700 };
+        for scale in [1.0, 1.25, 1.5, 2.0, 2.5] {
+            let size = (452.0, 432.0);
+            let initial = popup_rect(work, fixed_client_px(size, scale, None));
+            let px = fixed_client_px(size, scale, Some(work));
+            assert_eq!(px, (initial.2, initial.3));
+            assert!(px.0 <= 1000 && px.1 <= 676);
+        }
+    }
     #[test] fn centered_popup_stays_in_work_area() {
         let r=RECT{left:-1920,top:0,right:0,bottom:1100};
         assert_eq!(popup_rect(r,(1000,800)),(-1460,150,1000,800));

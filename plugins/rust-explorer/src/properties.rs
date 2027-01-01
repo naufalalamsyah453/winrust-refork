@@ -899,9 +899,12 @@ impl Props{
 
 }
 impl Drop for Props{fn drop(&mut self){self.cancel_propagation();self.stop_scan();}}
+const PROPERTIES_SIZE: (f32, f32) = (452.0, 432.0);
+
 impl App for Props{
     fn title(&self)->String{format!("{} — Properties",label(&self.path))}
-    fn min_size(&self)->(f32,f32){(424.0,432.0)}
+    fn min_size(&self)->(f32,f32){PROPERTIES_SIZE}
+    fn fixed_size(&self)->Option<(f32,f32)>{Some(PROPERTIES_SIZE)}
     fn popup(&self)->bool{true}
     fn caption_height(&self)->f32{0.0}
     fn start(&mut self,hwnd:isize){self.hwnd=hwnd;self.start_scan();}
@@ -1867,7 +1870,7 @@ impl App for Props{
     }
 }
 
-pub fn run(path:PathBuf){let code=run_window(Box::new(Props::new(path)),Options{class:"WinRustProperties",size:(452.0,432.0),icon:1,place_file:None});quit(code as u32);}
+pub fn run(path:PathBuf){let code=run_window(Box::new(Props::new(path)),Options{class:"WinRustProperties",size:PROPERTIES_SIZE,icon:1,place_file:None});quit(code as u32);}
 #[cfg(test)]
 mod tests{use super::*;#[test]fn flags_are_not_guessed(){assert_eq!(attrs(3),"Read-only, Hidden");assert_eq!(principal("BA"),"Administrators");assert_eq!(principal("S-1-5-21-1"),"S-1-5-21-1");}}
 
@@ -1933,4 +1936,23 @@ fn creation_and_access_edit_individual_fields_and_reject_stale_identity(){
     assert!(write_timestamp(&path,last,TimeField::Accessed,access).is_err());
     assert_eq!(std::fs::read(&path).unwrap(),b"new identity");
     std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn scan_updates_keep_the_same_properties_size() {
+    use size_scan::{Phase, Totals, View};
+    let mut props = Props::new(std::env::temp_dir());
+    for phase in [Phase::Running, Phase::Stopped, Phase::Running, Phase::Complete, Phase::Failed] {
+        for count in [0, 999, 1_000_000] {
+            let mut totals = Totals::default();
+            totals.files = count;
+            totals.bytes = count * 1_048_576;
+            props.scan = Some(View { totals, phase });
+            for tab in [0, 1] {
+                props.tab = tab;
+                let _ = props.rows();
+                assert_eq!(props.fixed_size(), Some((452.0, 432.0)));
+            }
+        }
+    }
 }
