@@ -3,6 +3,7 @@
 //! All COM interfaces and the connection stay on one dedicated worker.
 //! Browse/copy-out use read-only access. Copy-in opens a separate write session only
 //! after explicit review, creates a new object, and verifies its primary data.
+use winrust_ui::widgets::button as controls;
 use winrust_ui::widgets::tool as tool_ui;
 use std::{
     collections::HashSet,
@@ -1973,7 +1974,7 @@ impl App for DeviceDialog{
                 let reserve=if folder_action{238.0}else if actionable{108.0}else{26.0};
                 c.text_fit(&r.name,Rect::new(row.x+12.0,row.y,row.w-reserve-193.0,row.h),look::BODY,look::T1,Align::Start);
                 c.text_fit(&detail,Rect::new(row.x+row.w-reserve-181.0,row.y,181.0,row.h),Font::new(12.0,400),look::T2,Align::End);
-                if r.kind.navigable()&&!self.selecting&&!folder_action{c.text("›",Rect::new(row.x+row.w-22.0,row.y,18.0,row.h),look::BODY,look::T2,Align::Center);}
+                if r.kind.navigable()&&!self.selecting&&!folder_action{c.icon(controls::NEXT_ICON,(row.x+row.w-13.,row.cy()),15.,1.9,look::T2,0.);}
             }
         }
         if !self.busy&&self.error.is_empty(){

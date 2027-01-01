@@ -5,6 +5,7 @@
 //!
 //! Under the open popover lies a backdrop over the whole stage (`VP:209`): a click anywhere beside the popover, on a control
 //! too, only closes it. An item's id says what it is, so `hit` needs no geometry.
+use winrust_ui::widgets::button as controls;
 use winrust_ui::{
     frame::{Frame, Hot, Id},
     gfx::{Align, Canvas, Font, Rect},
@@ -215,14 +216,14 @@ fn delay_hint() -> &'static str {
 }
 
 /// One of the delay's two buttons (`VP:227`).
-fn delay_button(c: &mut Canvas<'_>, f: &mut Frame<'_>, id: Id, r: Rect, sign: &str) {
+fn delay_button(c: &mut Canvas<'_>, f: &mut Frame<'_>, id: Id, r: Rect, icon: &'static str) {
     let hot = f.focusable(id, r);
     f.hand();
     let hover = f.tween(id, SLOT_HOVER, f32::from(f.hover == Some(id)), look::btn::HOVER_MS, look::EASE_CSS);
     let bg = lk::DELAY_BUTTON_BG.mix(look::ink(DELAY_BUTTON_HOVER), hover);
     c.transformed(r.cx(), r.cy(), 1.0 - (1.0 - look::btn::PRESS_SCALE) * hot.press, 0.0, 0.0, |c| {
         c.fill(r, lk::DELAY_BUTTON_RADIUS, bg);
-        c.text(sign, r, look::BODY_600, look::T1, Align::Center);
+        c.icon(icon, (r.cx(), r.cy()), 16.0, 2.0, look::T1, 0.0);
     });
     focus_ring(c, r, lk::DELAY_BUTTON_RADIUS, hot);
 }
@@ -314,8 +315,8 @@ fn draw_subs(c: &mut Canvas<'_>, f: &mut Frame<'_>, r: Rect, p: &Player) {
         c.text_wrapped(hint, under, lk::ROW_SUB, look::T3, line(lk::ROW_SUB), lines);
         let control = Rect::new(control_x, y + (h - lk::DELAY_BUTTON.1) / 2.0, lk::OPTION_CONTROL_W, lk::DELAY_BUTTON.1);
         let (bw, bh) = lk::DELAY_BUTTON;
-        delay_button(c, f, DELAY_DOWN, Rect::new(control.x, control.y, bw, bh), "−");
-        delay_button(c, f, DELAY_UP, Rect::new(control.x + control.w - bw, control.y, bw, bh), "+");
+        delay_button(c, f, DELAY_DOWN, Rect::new(control.x, control.y, bw, bh), controls::MINUS_ICON);
+        delay_button(c, f, DELAY_UP, Rect::new(control.x + control.w - bw, control.y, bw, bh), controls::PLUS_ICON);
         c.text(&time::delay(p.sub_delay), control, lk::DELAY_FONT, look::T1, Align::Center);
     });
 }

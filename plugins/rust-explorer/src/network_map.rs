@@ -2,6 +2,7 @@
 //! Use the current Windows logon credentials by default; WinRust never
 //! stores passwords. The user may explicitly open the compatibility wizard
 //! for providers that require an interactive sign-in.
+use winrust_ui::widgets::button as controls;
 use winrust_ui::widgets::tool as tool_ui;
 use std::{ptr::{null,null_mut},sync::{Arc,Mutex,mpsc::{self,Receiver,TryRecvError}},collections::HashSet};
 use winrust_common::wide;
@@ -238,7 +239,7 @@ impl App for MapDialog{
         c.text_fit("Network share",Rect::new(20.0,103.0,118.0,34.0),look::BODY,look::T1,Align::Start);
         if self.busy{c.text_fit(&self.path.text,Rect::new(140.0,103.0,w-160.0,34.0),look::BODY,look::T2,Align::Start);}
         else{field::field(c,f,INPUT,Rect::new(140.0,103.0,w-160.0,34.0),&mut self.path,r"\\server\share");}
-        if !self.busy{button(c,f,REMEMBER,Rect::new(20.0,150.0,w-40.0,30.0),if self.remember{"☑ Reconnect at sign-in"}else{"☐ Reconnect at sign-in"},Kind::Quiet);}
+        if !self.busy{controls::choice(c,f,Some(REMEMBER),Rect::new(20.0,150.0,w-40.0,30.0),"Reconnect at sign-in",controls::Selection::Check(self.remember));}
         c.text_fit(if self.busy{"Connecting using the current Windows credentials…"}else{"Uses your current Windows credentials. No password is stored by WinRust."},Rect::new(20.0,186.0,w-40.0,25.0),look::BODY,look::T2,Align::Start);
         if !self.error.is_empty(){c.text_fit(&self.error,Rect::new(20.0,214.0,w-40.0,35.0),look::BODY,look::T1,Align::Start);}
         c.text_fit("Available network shares",Rect::new(20.0,254.0,w-170.0,28.0),look::BODY,look::T1,Align::Start);
@@ -387,7 +388,7 @@ impl App for DisconnectDialog{
         self.fitted=c.measure(&self.remote,look::BODY)<=w-40.0;
         c.text_fit(&self.remote,Rect::new(20.0,58.0,w-40.0,26.0),look::BODY,look::T1,Align::Start);
         c.text_fit(if self.fitted{"Open files or active transfers can prevent disconnection."}else{"Enlarge this window to review the complete mapping."},Rect::new(20.0,88.0,w-40.0,26.0),look::BODY,look::T2,Align::Start);
-        button(c,f,REMEMBER,Rect::new(20.0,122.0,w-40.0,30.0),if self.forget{"☑ Remove saved mapping too"}else{"☐ Remove saved mapping too"},Kind::Quiet);
+        controls::choice(c,f,Some(REMEMBER),Rect::new(20.0,122.0,w-40.0,30.0),"Remove saved mapping too",controls::Selection::Check(self.forget));
         button(c,f,CLOSE,Rect::new(w-224.0,h-46.0,90.0,30.0),"Cancel",Kind::Quiet);
         if self.fitted{button(c,f,CONNECT,Rect::new(w-124.0,h-46.0,104.0,30.0),"Disconnect",Kind::Accent);}
     }

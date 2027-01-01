@@ -1,4 +1,5 @@
 //! WinRust filesystem Properties: no Explorer property sheet or shell UI.
+use winrust_ui::widgets::button as controls;
 use winrust_ui::widgets::tool as tool_ui;
 use std::{path::{Path, PathBuf}, os::windows::{fs::MetadataExt, io::AsRawHandle}};
 use winrust_common::{reg, wide_os};
@@ -950,8 +951,8 @@ impl App for Props{
                     field::field(c,f,SHARE_NAME,Rect::new(16.0,143.0,w-32.0,34.0),field,"Share name");
                     c.text_fit(&shares::unc(&field.text),Rect::new(16.0,183.0,w-32.0,25.0),look::BODY,look::T1,Align::Start);
                     let bw=(w-40.0)/2.0;
-                    button(c,f,SHARE_READ,Rect::new(16.0,216.0,bw,34.0),if *access==shares::Access::Read{"● Read"}else{"○ Read"},if *access==shares::Access::Read{Kind::Accent}else{Kind::Quiet});
-                    button(c,f,SHARE_CHANGE,Rect::new(24.0+bw,216.0,bw,34.0),if *access==shares::Access::Change{"● Change"}else{"○ Change"},if *access==shares::Access::Change{Kind::Accent}else{Kind::Quiet});
+                    controls::choice(c,f,Some(SHARE_READ),Rect::new(16.0,216.0,bw,34.0),"Read",controls::Selection::Radio(*access==shares::Access::Read));
+                    controls::choice(c,f,Some(SHARE_CHANGE),Rect::new(24.0+bw,216.0,bw,34.0),"Change",controls::Selection::Radio(*access==shares::Access::Change));
                     c.text_fit(access.description(),Rect::new(16.0,255.0,w-32.0,24.0),look::BODY,look::T1,Align::Start);
                     let who=match &self.share_grantee{Some(a)=>format!("Account: {} · NTFS permissions still apply.",a.name),None=>"Current Windows account only. NTFS permissions still apply.".to_owned()};
                     c.text_fit(&who,Rect::new(16.0,284.0,w-32.0,23.0),Font::new(12.0,400),look::T2,Align::Start);
@@ -991,9 +992,9 @@ impl App for Props{
                     }
                     c.text_fit("Share layer only; NTFS also applies. Copy for full SIDs.",Rect::new(16.0,336.0,w-32.0,20.0),Font::new(12.0,400),look::T2,Align::Start);
                     if share.pages()>1{
-                        if *page>0{button(c,f,SHARE_DETAILS_PREV,Rect::new(16.0,h-46.0,38.0,30.0),"‹",Kind::Quiet);}
+                        if *page>0{controls::icon_button(c,f,SHARE_DETAILS_PREV,Rect::new(16.0,h-46.0,38.0,30.0),controls::PREVIOUS_ICON,"Previous",false);}
                         c.text_fit(&format!("{} / {}",*page+1,share.pages()),Rect::new(56.0,h-46.0,64.0,30.0),look::BODY,look::T2,Align::Center);
-                        if *page+1<share.pages(){button(c,f,SHARE_DETAILS_NEXT,Rect::new(122.0,h-46.0,38.0,30.0),"›",Kind::Quiet);}
+                        if *page+1<share.pages(){controls::icon_button(c,f,SHARE_DETAILS_NEXT,Rect::new(122.0,h-46.0,38.0,30.0),controls::NEXT_ICON,"Next",false);}
                     }
                     if let Some(old)=share.editable(&info.target,&info.sid){button(c,f,SHARE_DETAILS_EDIT,Rect::new(w-329.0,h-46.0,96.0,30.0),if old==shares::Access::Read{"To Change"}else{"To Read"},Kind::Quiet);}
                     if share.removable(&info.target,&info.sid){button(c,f,SHARE_DETAILS_REMOVE,Rect::new(w-225.0,h-46.0,112.0,30.0),"Remove share…",Kind::Quiet);}
@@ -1270,9 +1271,9 @@ impl App for Props{
                 let rect=Rect::new(12.0,82.0+i as f32*32.0,w-24.0,29.0);
                 let selected=edit.selected_scope()==*flags;
                 if edit.scope_available(*flags){
-                    button(c,f,ACL_SCOPE_CHOICE+i as Id,rect,&format!("{} {name}",if selected{"●"}else{"○"}),if selected{Kind::Accent}else{Kind::Quiet});
+                    controls::choice(c,f,Some(ACL_SCOPE_CHOICE+i as Id),rect,name,controls::Selection::Radio(selected));
                 }else{
-                    c.text_fit(&format!("Unavailable · {name}"),rect,look::BODY,look::T2,Align::Center);
+                    controls::choice(c,f,None,rect,&format!("Unavailable · {name}"),controls::Selection::Radio(selected));
                 }
             }
             button(c,f,ACL_SCOPE_DEPTH,Rect::new(12.0,310.0,w-24.0,28.0),if edit.scope_immediate{"Show all descendant scopes ↔"}else{"Show direct-child-only scopes ↔"},Kind::Quiet);
@@ -1295,11 +1296,8 @@ impl App for Props{
             let start=if edit.advanced{ACL_EXTRA_RIGHT}else{ACL_RIGHT};
             for (i,(mask,label)) in rights.iter().enumerate(){
                 let x=16.0+(i%2)as f32*(bw+8.0);let y=119.0+(i/2)as f32*39.0;
-                let mark=if edit.wanted&*mask!=0{"☑"}else{"☐"};
-                let caption=format!("{mark} {label}");
-                let rect=Rect::new(x,y,bw,35.0);
-                if edit.can_toggle(*mask){button(c,f,start+i as Id,rect,&caption,Kind::Quiet);}
-                else{c.text_fit(&caption,rect,look::BODY,look::T2,Align::Center);}
+                controls::choice(c,f,edit.can_toggle(*mask).then_some(start+i as Id),Rect::new(x,y,bw,35.0),label,
+                    controls::Selection::Check(edit.wanted&*mask!=0));
             }
             if edit.advanced{
                 c.text_fit("Delete: deny removing this item.",Rect::new(20.0,165.0,w-40.0,24.0),Font::new(12.0,400),look::T2,Align::Start);
@@ -1310,7 +1308,9 @@ impl App for Props{
             button(c,f,ACL_ADVANCED,Rect::new(w-142.0,287.0,126.0,26.0),if edit.advanced{"Basic rights"}else{"Advanced rights"},Kind::Quiet);
             if edit.folder(){
                 if edit.can_choose_scope(){
-                    button(c,f,ACL_SCOPE_OPEN,Rect::new(12.0,317.0,w-24.0,28.0),&format!("Applies to: {}  ›",edit.scope_label()),Kind::Quiet);
+                    let scope_rect=Rect::new(12.0,317.0,w-24.0,28.0);
+                    button(c,f,ACL_SCOPE_OPEN,scope_rect,&format!("Applies to: {}",edit.scope_label()),Kind::Quiet);
+                    c.icon(controls::NEXT_ICON,(scope_rect.x+scope_rect.w-15.,scope_rect.cy()),15.,1.9,look::T2,0.);
                 }else{
                     c.text_fit(&format!("Applies to: {}",edit.scope_label()),Rect::new(16.0,318.0,w-32.0,26.0),look::BODY,look::T1,Align::Start);
                 }
@@ -1439,9 +1439,9 @@ impl App for Props{
                 let rect=Rect::new(12.0,82.0+i as f32*32.0,w-24.0,29.0);
                 let selected=edit.selected_scope()==Some(*flags);
                 if edit.scope_available(*flags){
-                    button(c,f,ACL_SCOPE_CHOICE+i as Id,rect,&format!("{} {name}",if selected{"●"}else{"○"}),if selected{Kind::Accent}else{Kind::Quiet});
+                    controls::choice(c,f,Some(ACL_SCOPE_CHOICE+i as Id),rect,name,controls::Selection::Radio(selected));
                 }else{
-                    c.text_fit(&format!("Unavailable · {name}"),rect,look::BODY,look::T2,Align::Center);
+                    controls::choice(c,f,None,rect,&format!("Unavailable · {name}"),controls::Selection::Radio(selected));
                 }
             }
             button(c,f,ACL_SCOPE_DEPTH,Rect::new(12.0,310.0,w-24.0,28.0),if edit.scope_immediate{"Show all descendant scopes ↔"}else{"Show direct-child-only scopes ↔"},Kind::Quiet);
@@ -1509,10 +1509,8 @@ impl App for Props{
             let start=if edit.advanced{ACL_EXTRA_RIGHT}else{ACL_RIGHT};
             for (i,(mask,label)) in rights.iter().enumerate(){
                 let x=16.0+(i%2)as f32*(bw+8.0);let y=117.0+(i/2)as f32*40.0;
-                let mark=if edit.wanted&*mask!=0{"☑"}else{"☐"};
-                let rect=Rect::new(x,y,bw,36.0);let caption=format!("{mark} {label}");
-                if edit.can_toggle(*mask){button(c,f,start+i as Id,rect,&caption,Kind::Quiet);}
-                else{c.text_fit(&caption,rect,look::BODY,look::T2,Align::Center);}
+                controls::choice(c,f,edit.can_toggle(*mask).then_some(start+i as Id),Rect::new(x,y,bw,36.0),label,
+                    controls::Selection::Check(edit.wanted&*mask!=0));
             }
             if edit.advanced{
                 c.text_fit("Delete removes this item; Read permissions reads its ACL.",Rect::new(20.0,202.0,w-40.0,20.0),Font::new(12.0,400),look::T2,Align::Start);
@@ -1523,7 +1521,9 @@ impl App for Props{
             button(c,f,ACL_ADVANCED,Rect::new(w-142.0,291.0,126.0,26.0),if edit.advanced{"Basic rights"}else{"Advanced rights"},Kind::Quiet);
             if edit.folder(){
                 if edit.can_choose_scope(){
-                    button(c,f,ACL_SCOPE_OPEN,Rect::new(12.0,319.0,w-24.0,27.0),&format!("Applies to: {}  ›",edit.scope_label()),Kind::Quiet);
+                    let scope_rect=Rect::new(12.0,319.0,w-24.0,27.0);
+                    button(c,f,ACL_SCOPE_OPEN,scope_rect,&format!("Applies to: {}",edit.scope_label()),Kind::Quiet);
+                    c.icon(controls::NEXT_ICON,(scope_rect.x+scope_rect.w-15.,scope_rect.cy()),15.,1.9,look::T2,0.);
                 }else{
                     c.text_fit(&format!("Applies to: {}",edit.scope_label()),Rect::new(16.0,320.0,w-32.0,23.0),look::BODY,look::T2,Align::Start);
                 }
@@ -1592,11 +1592,11 @@ impl App for Props{
         }
         if self.tab==0&&self.editable(){
             let y=346.0;let bw=(w-30.0)/4.0;
-            if !self.folder(){button(c,f,READONLY,Rect::new(12.0,y,bw,28.0),if self.flags&1!=0{"☑ Read-only"}else{"☐ Read-only"},Kind::Quiet);}
+            if !self.folder(){controls::choice(c,f,Some(READONLY),Rect::new(12.0,y,bw,28.0),"Read-only",controls::Selection::Check(self.flags&1!=0));}
             else{button(c,f,CALC,Rect::new(12.0,y,bw,28.0),if self.scanning(){"Stop scan"}else{"Recalculate"},Kind::Quiet);}
-            button(c,f,HIDDEN,Rect::new(14.0+bw,y,bw,28.0),if self.flags&2!=0{"☑ Hidden"}else{"☐ Hidden"},Kind::Quiet);
-            button(c,f,ARCHIVE,Rect::new(16.0+2.0*bw,y,bw,28.0),if self.flags&32!=0{"☑ Archive"}else{"☐ Archive"},Kind::Quiet);
-            button(c,f,SYSTEM,Rect::new(18.0+3.0*bw,y,bw,28.0),if self.flags&4!=0{"☑ System"}else{"☐ System"},Kind::Quiet);
+            controls::choice(c,f,Some(HIDDEN),Rect::new(14.0+bw,y,bw,28.0),"Hidden",controls::Selection::Check(self.flags&2!=0));
+            controls::choice(c,f,Some(ARCHIVE),Rect::new(16.0+2.0*bw,y,bw,28.0),"Archive",controls::Selection::Check(self.flags&32!=0));
+            controls::choice(c,f,Some(SYSTEM),Rect::new(18.0+3.0*bw,y,bw,28.0),"System",controls::Selection::Check(self.flags&4!=0));
         }else if self.tab==0&&self.folder()&&self.meta.as_ref().is_some_and(|m|m.file_attributes()&0x400==0){
             button(c,f,CALC,Rect::new(12.0,346.0,120.0,28.0),if self.scanning(){"Stop scan"}else{"Recalculate"},Kind::Quiet);
         }else if pages>1{

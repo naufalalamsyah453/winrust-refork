@@ -1,4 +1,5 @@
 use super::*;
+use winrust_ui::widgets::button as controls;
 use advanced::{Catalog,Change};
 use profiles::Choice;
 
@@ -168,7 +169,7 @@ impl Pages{
         match &self.view{
             Some(View::Tools)=>TOOLS_LIST.iter().enumerate().map(|(i,t)|Row{label:t.0.into(),command:Command::Tool(i)}).collect(),
             Some(View::Profiles(items))=>items.iter().enumerate().filter(|(_,v)|self.review.is_none()||v.selected).map(|(i,v)|Row{
-                label:format!("{}  {}   ·   {}",if v.selected{"[x]"}else{"[ ]"},if v.restoring(){"Restore"}else{"Disable"},v.label()),
+                label:format!("{}   ·   {}",if v.restoring(){"Restore"}else{"Disable"},v.label()),
                 command:Command::Service(i)
             }).collect(),
             Some(View::Loaders(c,i)) if self.review.is_none()=>boot_rows(c,*i,self.choices),
@@ -198,7 +199,7 @@ impl Pages{
                 let hot=f.focusable(FIRST+i as Id,r);f.hand();
                 tool_ui::row(c,r,hot.focus,hot.hover);
                 c.text_fit(title,Rect::new(r.x+10.,r.y,r.w-28.,r.h),look::BODY,look::T1,Align::Start);
-                c.text_fit("›",Rect::new(r.x+r.w-24.,r.y,18.,r.h),look::BODY,look::T2,Align::Center);
+                c.icon(controls::NEXT_ICON,(r.x+r.w-15.,r.cy()),15.,1.9,look::T2,0.);
                 tool_ui::divider(c,r.x,r.y+r.h,r.w);
             }
             button(c,f,BACK,Rect::new(20.,h-44.,78.,28.),"Close",Kind::Quiet);
@@ -229,8 +230,8 @@ impl Pages{
         }else if let View::Loaders(cat,_)=view{
             let t=self.timeout.unwrap_or(cat.menu.timeout);
             c.text_fit(&format!("Timeout  {t} s"),Rect::new(20.,111.,116.,28.),look::BODY,look::T1,Align::Start);
-            for (id,x,label) in [(BOOT_MINUS,138.,"−"),(BOOT_PLUS,172.,"+")] {
-                button(c,f,id,Rect::new(x,111.,30.,28.),label,Kind::Quiet);
+            for (id,x,icon,tip) in [(BOOT_MINUS,138.,controls::MINUS_ICON,"Decrease timeout"),(BOOT_PLUS,172.,controls::PLUS_ICON,"Increase timeout")] {
+                controls::icon_button(c,f,id,Rect::new(x,111.,30.,28.),icon,tip,false);
             }
             for (i,v) in BOOT_CHOICES.iter().enumerate(){
                 button(c,f,PRESET+i as Id,Rect::new(216.+i as f32*54.,111.,50.,28.),&format!("{v} s"),if *v==t{Kind::Accent}else{Kind::Quiet});
@@ -244,21 +245,29 @@ impl Pages{
                 r.w-=210.;
                 if *n>1{
                     let id=400+*slot as Id*2;
-                    button(c,f,id,Rect::new(w-223.,r.y,30.,27.),"‹",Kind::Quiet);
+                    controls::icon_button(c,f,id,Rect::new(w-223.,r.y,30.,27.),controls::PREVIOUS_ICON,"Previous",false);
                     c.text_fit(&format!("{} / {}",self.choices[*slot]%*n+1,n),Rect::new(w-191.,r.y,66.,27.),look::BODY,look::T2,Align::Center);
-                    button(c,f,id+1,Rect::new(w-123.,r.y,30.,27.),"›",Kind::Quiet);
+                    controls::icon_button(c,f,id+1,Rect::new(w-123.,r.y,30.,27.),controls::NEXT_ICON,"Next",false);
                 }
                 button(c,f,FIRST+i as Id,Rect::new(w-89.,r.y,68.,27.),"Review",Kind::Quiet);
                 f.tip(row.label.clone());
                 c.text_fit(&row.label,Rect::new(r.x+10.,r.y,r.w-16.,r.h),look::BODY,look::T1,Align::Start);
                 continue;
             }
+            let profile=match (view,&row.command){
+                (View::Profiles(items),Command::Service(index))=>items.get(*index),
+                _=>None,
+            };
             if self.review.is_some(){f.item(370+i as Id,r);}
             else{
                 let hot=f.focusable(FIRST+i as Id,r);f.hand();
-                tool_ui::row(c,r,hot.focus||row.label.starts_with("[x]"),hot.hover);
+                tool_ui::row(c,r,hot.focus||profile.is_some_and(|entry|entry.selected),hot.hover);
             }
-            c.text_fit(&row.label,Rect::new(r.x+10.,r.y,r.w-20.,r.h),look::BODY,look::T1,Align::Start);
+            let left=if let Some(entry)=profile{
+                controls::selection_mark(c,r.x+9.,r.cy(),controls::Selection::Check(entry.selected));
+                32.
+            }else{10.};
+            c.text_fit(&row.label,Rect::new(r.x+left,r.y,r.w-left-10.,r.h),look::BODY,look::T1,Align::Start);
             if i>0{tool_ui::divider(c,r.x+8.,r.y-1.,r.w-16.);}
             f.tip(row.label.clone());
         }

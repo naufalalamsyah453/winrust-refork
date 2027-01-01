@@ -1,4 +1,5 @@
 //! The Font viewer: every installed family, set in itself at several sizes. It only reads; no font is installed or removed here.
+use winrust_ui::widgets::button as controls;
 use winrust_ui::widgets::tool as tool_ui;
 use winrust_ui::{core::App, frame::{Button, Cx, Frame, Id, Mods}, gfx::{family_name, Align, Canvas, Font, Rect},
     widgets::{ look, button::{button, Kind}}, window::{Options, quit, run as run_window}};
@@ -98,8 +99,8 @@ impl App for Fonts {
             c.text_fit(name, Rect::new(r.x + 12.0, r.y, r.w - 24.0, r.h), look::BODY, look::T1, Align::Start);
         }
         let foot = Rect::new(20.0, h - 48.0, 300.0, 32.0);
-        button(c, f, PREV, Rect::new(foot.x, foot.y, 36.0, 32.0), "‹", Kind::Quiet);
-        button(c, f, NEXT, Rect::new(foot.x + 40.0, foot.y, 36.0, 32.0), "›", Kind::Quiet);
+        controls::icon_button(c,f,PREV,Rect::new(foot.x, foot.y, 36.0, 32.0),controls::PREVIOUS_ICON,"Previous",false);
+        controls::icon_button(c,f,NEXT,Rect::new(foot.x + 40.0, foot.y, 36.0, 32.0),controls::NEXT_ICON,"Next",false);
         c.text_fit(&format!("{} of {} · {} families", self.page + 1, self.pages(), names.len()), Rect::new(foot.x + 88.0, foot.y, 212.0, 32.0), look::BODY, look::T2, Align::Start);
 
         let x = 344.0;
@@ -111,9 +112,9 @@ impl App for Fonts {
         let fam = family_name(&name);
         let weight = if self.bold { 700 } else { 400 };
         c.text_fit(&name, Rect::new(x, 52.0, pw - 330.0, 34.0), Font::new(17.0, 600), look::T1, Align::Start);
-        button(c, f, SMALLER, Rect::new(w - 330.0, 52.0, 36.0, 32.0), "−", Kind::Quiet);
+        controls::icon_button(c, f, SMALLER, Rect::new(w - 330.0, 52.0, 36.0, 32.0), controls::MINUS_ICON, "Decrease font size", false);
         c.text_fit(&format!("{} px", self.size as u32), Rect::new(w - 290.0, 52.0, 64.0, 32.0), look::BODY, look::T2, Align::Center);
-        button(c, f, LARGER, Rect::new(w - 222.0, 52.0, 36.0, 32.0), "+", Kind::Quiet);
+        controls::icon_button(c, f, LARGER, Rect::new(w - 222.0, 52.0, 36.0, 32.0), controls::PLUS_ICON, "Increase font size", false);
         button(c, f, BOLD, Rect::new(w - 180.0, 52.0, 64.0, 32.0), "Bold", if self.bold { Kind::Accent } else { Kind::Quiet });
         button(c, f, COPY, Rect::new(w - 108.0, 52.0, 88.0, 32.0), "Copy name", Kind::Quiet);
         let card = Rect::new(x, 96.0, pw, h - 150.0);

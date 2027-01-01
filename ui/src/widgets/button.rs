@@ -137,3 +137,50 @@ pub fn chip_width(c: &mut Canvas<'_>, label: &str) -> f32 {
 pub fn label(c: &mut Canvas<'_>, r: Rect, s: &str, ink: Rgba) {
     c.text(s, r, BODY, ink, Align::Start);
 }
+
+pub const PREVIOUS_ICON: &str = "M15 6l-6 6 6 6";
+pub const NEXT_ICON: &str = "M9 6l6 6-6 6";
+pub const PLUS_ICON: &str = "M12 5v14M5 12h14";
+pub const MINUS_ICON: &str = "M5 12h14";
+
+#[derive(Clone, Copy)]
+pub enum Selection {
+    Check(bool),
+    Radio(bool),
+}
+
+/// Draw only the indicator when the enclosing list row already owns focus and input.
+pub fn selection_mark(c: &mut Canvas<'_>, x: f32, cy: f32, selection: Selection) {
+    let r = Rect::new(x, cy - 7.5, 15.0, 15.0);
+    match selection {
+        Selection::Check(true) => {
+            c.fill(r, 4.0, look::accent());
+            c.icon("M5 12.5l4.5 4.5L19 7.5", (r.cx(), cy), 15.0, 2.6, look::ON_ACCENT, 0.0);
+        }
+        Selection::Check(false) => c.ring(r.inset(0.75), 3.25, 1.5, look::T2),
+        Selection::Radio(on) => {
+            c.ring(r.inset(0.75), 6.75, 1.5, if on { look::accent() } else { look::T2 });
+            if on {
+                c.circle(r.cx(), cy, 4.0, look::accent());
+            }
+        }
+    }
+}
+
+/// A missing id keeps a locked setting visible but out of hit testing and keyboard focus.
+pub fn choice(c: &mut Canvas<'_>, f: &mut Frame<'_>, id: Option<Id>, r: Rect, label: &str, selection: Selection) {
+    let hot = if let Some(id) = id {
+        let hot = f.focusable(id, r);
+        f.hand();
+        hot
+    } else {
+        Hot::default()
+    };
+    c.faded(if id.is_some() { 1.0 } else { 0.55 }, |c| {
+        c.fill(r, 7.0, Rgba::white(0.04 + 0.05 * hot.hover + 0.04 * hot.press));
+        selection_mark(c, r.x + 7.0, r.cy(), selection);
+        let text = Rect::new(r.x + 28.0, r.y, (r.w - 31.0).max(0.0), r.h);
+        c.text_fit(label, text, Font::new(13.0, 500), look::T1, Align::Start);
+    });
+    ring(c, r, 7.0, hot);
+}
