@@ -52,6 +52,7 @@
 
 | Milestone | Scope |
 | --- | --- |
+| v0.8.94 | Graphical checkboxes, radio buttons and navigation icons in WinRust utilities. |
 | v0.8.93 | Keep the Alt+Tab switcher open while Alt is held in elevated WinRust windows. |
 | v0.8.92 | In-app window screenshots, elevated Alt+Tab handling and physical disk outlines. |
 | v0.8.91 | Start and screenshot shortcuts, window capture, clearer disk actions and automatic tray arrow visibility. |
@@ -104,6 +105,12 @@
 | [v0.8.38](https://github.com/naufalalamsyah453/winrust-refork/releases/tag/v0.8.38) | Administration, interactive DxDiag routing, standard file dialog assistance and multiselect. |
 | [v0.8.37](https://github.com/naufalalamsyah453/winrust-refork/releases/tag/v0.8.37) | Published from [PR #3](https://github.com/naufalalamsyah453/winrust-refork/pull/3). P0 baseline and the P1 features below. |
 | Next | Desktop checks of the COM file picker (events, customization), P3 and wider picker compatibility. Third-party notifications remain deferred. |
+
+### Changes in v0.8.94
+
+- System Configuration now draws startup and service checkboxes from the selection state.
+- File attributes, permissions, sharing and network drive mapping use graphical checkboxes and radio buttons. Locked permissions remain visible and disabled.
+- Settings, Explorer and VideoView use vector icons for navigation and adjustment buttons.
 
 ### Changes in v0.8.93
 
