@@ -450,6 +450,13 @@ fn start_shell_explorer() {
     log(&format!("explorer shell started -> {:?}", r.map(|_| ())));
 }
 
+// Only an overlay with a live respawn loop can accept a desktop handoff.
+fn supervised_desktop(path: &std::path::Path) -> Command {
+    let mut child = quiet(path);
+    child.arg("--desktop").arg(format!("--overlay-owner={}", std::process::id()));
+    child
+}
+
 fn overlay() {
     unsafe { windows_sys::Win32::System::Console::FreeConsole() };
     let replace = replace_on();
@@ -476,7 +483,7 @@ fn overlay() {
     let _ = wp.join(); // the BMP conversion (only on a fresh install or a new wallpaper) finishes before the desktop paints it
     let desktop = dir().join("rust-explorer.exe");
     let up = || unsafe { !FindWindowW(wide("Progman").as_ptr(), wide("rs-desktop").as_ptr()).is_null() };
-    if policy.custom_desktop && desktop.exists() && !up() { log(&format!("desktop spawn -> {:?}", quiet(&desktop).arg("--desktop").spawn().map(|_| ()))); }
+    if policy.custom_desktop && desktop.exists() && !up() { log(&format!("desktop spawn -> {:?}", supervised_desktop(&desktop).spawn().map(|_| ()))); }
     if replace {
         // Explorer is being replaced: this thread watches, the main one owns Win+D / Win+E
         thread::spawn(move || overlay_watch(policy, desktop, up));
@@ -534,7 +541,7 @@ fn overlay_watch(policy: DesktopPolicy, desktop: PathBuf, up: impl Fn() -> bool)
         } else {
             (orphan, dmiss) = (0, 0);
         }
-        if dmiss >= 2 { log(&format!("desktop respawn -> {:?}", quiet(&desktop).arg("--desktop").spawn().map(|_| ()))); dmiss = 0; }
+        if dmiss >= 2 { log(&format!("desktop respawn -> {:?}", supervised_desktop(&desktop).spawn().map(|_| ()))); dmiss = 0; }
         if bar_up() {
             misses = 0;
             // a bar that stayed up for a while was not "dying": failures days apart must not add up to giving the shell back

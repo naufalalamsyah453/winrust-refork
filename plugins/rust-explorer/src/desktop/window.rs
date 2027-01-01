@@ -322,6 +322,53 @@ thread_local! {
     pub(crate) static DESK_WATCH: RefCell<Vec<watch::Watch>> = const { RefCell::new(Vec::new()) }; // the folders the desktop lists, watched
 }
 
+// The updater swaps the image on disk while the old desktop stays mapped.
+// Only retire a supervised desktop, after the replacement survives two checks.
+type Stamp = (u64, std::time::SystemTime);
+
+fn image_stamp(path: &Path) -> Option<Stamp> {
+    let meta = path.metadata().ok()?;
+    if !meta.is_file() || meta.len() == 0 { return None; }
+    Some((meta.len(), meta.modified().ok()?))
+}
+
+struct DesktopUpdate {
+    owner: u32,
+    path: PathBuf,
+    loaded: Stamp,
+    pending: Option<Stamp>,
+}
+
+impl DesktopUpdate {
+    fn start() -> Option<Self> {
+        let owner = std::env::args().nth(2)?.strip_prefix("--overlay-owner=")?.parse().ok()?;
+        let path = std::env::current_exe().ok()?;
+        Some(Self { owner, loaded: image_stamp(&path)?, path, pending: None })
+    }
+
+    fn stable_change(&mut self, current: Option<Stamp>) -> bool {
+        let candidate = current.filter(|stamp| *stamp != self.loaded);
+        let stable = candidate.is_some() && candidate == self.pending;
+        self.pending = candidate;
+        stable
+    }
+
+    fn ready(&mut self) -> bool {
+        let stamp = image_stamp(&self.path);
+        if !self.stable_change(stamp) || jobs::busy() || jobs::queued_count() != 0
+            || menu_open() || desk::dragging() || winrust_common::settings::explorer_lent() {
+            return false;
+        }
+        let list = ST.with_borrow(|st| st.list);
+        !list.is_null() && put(list, LVM_GETEDITCONTROL, 0, 0) == 0
+            && winrust_common::proc::children(&[self.owner]).contains(&std::process::id())
+    }
+}
+
+thread_local! {
+    static REPLACEMENT: RefCell<Option<DesktopUpdate>> = const { RefCell::new(None) };
+}
+
 /// What the desktop's list shows, as far as a listing can tell: the order of the rows, what they are, their dates, the sizes of files.
 pub(crate) fn same_rows(a: &[Row], b: &[Row]) -> bool {
     a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.name == y.name && x.dir == y.dir && x.time == y.time && (x.dir || x.size == y.size))
@@ -499,6 +546,7 @@ pub(crate) unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARA
         }
         match m {
             WM_CREATE => {
+                REPLACEMENT.replace(DesktopUpdate::start());
                 gdi::set_dpi(windows_sys::Win32::UI::HiDpi::GetDpiForWindow(h)); // the window's own, not the system's
                 let inst = GetModuleHandleW(ptr::null());
                 // the bar may run elevated, we do not: what its menu for files chose must not be dropped (UIPI)
@@ -728,7 +776,13 @@ pub(crate) unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARA
                 desk::check_live(ST.with_borrow(|st| st.list));
                 // emptied or filled by someone else: the icon follows (counting a big bin is slow: not at every tick)
                 let tick = BIN_TICKS.replace(BIN_TICKS.get() + 1);
-                if tick.is_multiple_of(3) { bin_changed(h); }
+                if tick.is_multiple_of(3) {
+                    if REPLACEMENT.with_borrow_mut(|r| r.as_mut().is_some_and(DesktopUpdate::ready)) {
+                        DestroyWindow(h);
+                        return 0;
+                    }
+                    bin_changed(h);
+                }
                 // and the folders are looked at every half minute even when the watcher said nothing (a watcher that lost its folder, a
                 // sync client that rewrote it, a public Desktop that was not there at the start): the desktop shows what is in them
                 if tick.is_multiple_of(15) { desk_changed(h); }
@@ -747,6 +801,17 @@ pub(crate) unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARA
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn desktop_update_waits_for_a_stable_replacement_and_ignores_rollback() {
+        let old = (10, std::time::UNIX_EPOCH);
+        let new = (11, std::time::UNIX_EPOCH);
+        let mut watch = DesktopUpdate { owner: 0, path: PathBuf::new(), loaded: old, pending: None };
+        for stamp in [Some(old), Some(new), None, Some(new), Some(old), Some(new)] {
+            assert!(!watch.stable_change(stamp));
+        }
+        assert!(watch.stable_change(Some(new)));
+    }
 
     #[test]
     fn desktop_rows_show_file_names_without_shortcut_extensions() {

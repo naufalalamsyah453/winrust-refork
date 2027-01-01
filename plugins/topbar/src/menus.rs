@@ -497,21 +497,25 @@ thread_local! {
 
 /// Whether `h` is a window of rust-explorer: only it may ask for this menu (the request carries what the menu will do).
 pub(crate) unsafe fn is_rust_explorer(h: HWND) -> bool {
-    use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW};
-    if h.is_null() {
-        return false;
-    }
+    if h.is_null() { return false; }
     let mut pid = 0u32;
     GetWindowThreadProcessId(h, &mut pid);
-    let p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
-    if p.is_null() {
-        return false;
+    let Some(path) = winrust_common::proc::exe_path(pid) else { return false };
+    if path.rsplit('\\').next().is_some_and(|f| f.eq_ignore_ascii_case("rust-explorer.exe")) {
+        return true;
     }
-    let mut buf = [0u16; 520];
-    let mut n = buf.len() as u32;
-    let ok = QueryFullProcessImageNameW(p, 0, buf.as_mut_ptr(), &mut n) != 0;
-    CloseHandle(p);
-    ok && String::from_utf16_lossy(&buf[..n as usize]).rsplit('\\').next().is_some_and(|f| f.eq_ignore_ascii_case("rust-explorer.exe"))
+    // swap_all can rename a running desktop image. Only the actual desktop
+    // in the installation directory may use this compatibility path.
+    h == winrust_common::deskmenu::desktop()
+        && winrust_common::installed(r"rust-explorer\rust-explorer.exe")
+            .is_some_and(|exe| swapped_desktop(&path, &exe.to_string_lossy()))
+}
+
+fn swapped_desktop(path: &str, installed: &str) -> bool {
+    let Some(prefix) = path.get(..installed.len()) else { return false };
+    if !prefix.eq_ignore_ascii_case(installed) { return false; }
+    let Some(stamp) = path[installed.len()..].strip_prefix(".old") else { return false };
+    stamp.is_empty() || (stamp.bytes().all(|b| b.is_ascii_digit()) && stamp.parse::<u64>().is_ok())
 }
 
 /// The shell's name for the kind of file ("Text document").
@@ -730,6 +734,18 @@ mod file_tests {
             assert_eq!(file_facts(&bin, 1.0).0.target, Target::Bin);
             let _ = std::fs::remove_dir_all(&d);
         }
+    }
+
+    #[test]
+    fn only_updater_backup_names_in_the_install_directory_match() {
+        let exe = r"C:\Program Files\rust-explorer\rust-explorer.exe";
+        for suffix in [".old", ".old1798000000"] {
+            assert!(swapped_desktop(&format!("{exe}{suffix}"), exe));
+        }
+        for suffix in ["", ".old.exe", ".old1.exe", ".old+2", ".new"] {
+            assert!(!swapped_desktop(&format!("{exe}{suffix}"), exe));
+        }
+        assert!(!swapped_desktop(r"C:\Temp\rust-explorer.exe.old", exe));
     }
 
     #[test]
