@@ -52,6 +52,7 @@
 
 | Milestone | Scope |
 | --- | --- |
+| v0.8.91 | Start and screenshot shortcuts, window capture, clearer disk actions and automatic tray arrow visibility. |
 | v0.8.90 | Compact system tools, Defender exclusion review, in-app volume formatting and remote access controls. |
 | v0.8.89 | Live transparent window transitions, native boot and startup controls, and app coverage review. |
 | v0.8.88 | Native UAC for administrative tools and safer minimize and restore for transparent windows. |
@@ -101,6 +102,13 @@
 | [v0.8.38](https://github.com/naufalalamsyah453/winrust-refork/releases/tag/v0.8.38) | Administration, interactive DxDiag routing, standard file dialog assistance and multiselect. |
 | [v0.8.37](https://github.com/naufalalamsyah453/winrust-refork/releases/tag/v0.8.37) | Published from [PR #3](https://github.com/naufalalamsyah453/winrust-refork/pull/3). P0 baseline and the P1 features below. |
 | Next | Desktop checks of the COM file picker (events, customization), P3 and wider picker compatibility. Third-party notifications remain deferred. |
+
+### Changes in v0.8.91
+
+- Focused WinRust windows handle missed Start, Win+R, Win+Shift+S, Win+Shift+R and Print Screen events.
+- Window screenshots check that the target still belongs to the same thread and retry a stalled frame using the window's own rendering.
+- Disk Management shows the selected drive above its actions, flags actions that erase files and resets the details panel when you change partitions.
+- The main tray arrow disappears when the flyout is empty. Icons moved onto the taskbar no longer count toward the flyout.
 
 ### Changes in v0.8.90
 
