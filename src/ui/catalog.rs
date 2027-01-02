@@ -43,6 +43,7 @@ pub enum Shot {
     Events,
     Devices,
     Diskmgmt,
+    Graphics,
     Debloat,
     Purge,
 }
@@ -60,6 +61,15 @@ pub struct ListCard {
     pub ink: u32,
     pub glow: u32,
 }
+
+static GRAPHICS_CARD: ListCard = ListCard {
+    rows: [
+        ["DirectX 9–11"; 5], ["DirectX 12"; 5], ["Vulkan"; 5],
+        ["DXVK 3.2.1"; 5], ["VKD3D-Proton 3.2"; 5], ["SHA-256"; 5],
+    ],
+    value: ["Optional", "Опция", "任意", "Opcional", "可选"],
+    ink: 0xb592fa, glow: 0x4338ca,
+};
 
 static DEBLOAT_CARD: ListCard = ListCard {
     rows: [
@@ -111,7 +121,7 @@ impl Shot {
             Shot::Events => include_bytes!("../../assets/installer/events.png"),
             Shot::Devices => include_bytes!("../../assets/installer/devices.png"),
             Shot::Diskmgmt => include_bytes!("../../assets/installer/diskmgmt.png"),
-            Shot::Debloat | Shot::Purge => return None,
+            Shot::Graphics | Shot::Debloat | Shot::Purge => return None,
         })
     }
 
@@ -119,6 +129,7 @@ impl Shot {
     #[must_use]
     pub fn list(self) -> Option<&'static ListCard> {
         match self {
+            Shot::Graphics => Some(&GRAPHICS_CARD),
             Shot::Debloat => Some(&DEBLOAT_CARD),
             Shot::Purge => Some(&PURGE_CARD),
             _ => None,
@@ -168,7 +179,7 @@ pub const FOLDER_FRONT: &str = "M2.5 9.5A1.5 1.5 0 0 1 4 8h16a1.5 1.5 0 0 1 1.5 
 pub const PULSE_BOX: &str = "M6 3.5h12A3.5 3.5 0 0 1 21.5 7v10a3.5 3.5 0 0 1-3.5 3.5H6A3.5 3.5 0 0 1 2.5 17V7A3.5 3.5 0 0 1 6 3.5z";
 pub const PULSE_LINE: &str = "M5 13h3.2l2-5 3.4 9 2-4H19";
 
-pub static ROWS: [Row; 32] = [
+pub static ROWS: [Row; 33] = [
     Row {
         id: "topbar",
         name: "topbar",
@@ -673,6 +684,21 @@ pub static ROWS: [Row; 32] = [
         replaces: Some(["Disk Management", "Управление дисками", "ディスクの管理", "Gerenciamento de Disco", "磁盘管理"]),
         new: true,
         source: Source::Plugin("rs-diskmgmt"),
+    },
+    Row {
+        id: "graphics", name: "graphics", group: 2, key: "",
+        title: "Graphics Compatibility",
+        short: ["DXVK and VKD3D-Proton for Run with renderer", "DXVK и VKD3D-Proton", "DXVK と VKD3D-Proton", "DXVK e VKD3D-Proton", "DXVK 和 VKD3D-Proton"],
+        long: [
+            "Downloads optional Vulkan runtimes for WinRust Explorer and Bar. Experimental on Windows. Avoid protected online games. No Windows or game DLLs are replaced.",
+            "Загрузить библиотеки Vulkan. Не используйте с античитом.",
+            "Vulkan ライブラリをダウンロードします。アンチチート対応ゲームでは使わないでください。",
+            "Baixa bibliotecas Vulkan. Evite jogos com anti-cheat.",
+            "下载 Vulkan 运行库。请勿用于有反作弊保护的游戏。",
+        ],
+        icon: "M3 4h18v13H3zM12 17v4M7 21h10M7 8l5 6 5-6",
+        tile: Tile::Gradient(0x8877ff, 0x4338ca), shot: Shot::Graphics,
+        size_mb: 24.0, ram: "—", replaces: None, new: true, source: Source::Plugin("graphics"),
     },
     Row {
         id: "debloat",

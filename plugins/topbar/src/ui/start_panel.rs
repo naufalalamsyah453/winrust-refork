@@ -236,6 +236,7 @@ enum Act {
     Admin(App),
     Reveal(App),
     AppIcon(App, bool),
+    Renderer(App,winrust_ui::renderer::Mode),
     Pin(App),
     /// "Pin to the bar" / "Unpin from the bar": the bar's own list of pinned apps.
     BarPin(App),
@@ -275,6 +276,7 @@ enum SubOf {
     /// "Move to folder": the folders, and "New folder with this app".
     Folders,
     Properties,
+    Renderer,
 }
 
 impl MenuRow {

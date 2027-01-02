@@ -891,6 +891,7 @@ fn wicon(ic: HICON) -> windows::Win32::UI::WindowsAndMessaging::HICON {
 }
 
 fn main() {
+    if winrust_ui::renderer::handle_args() { return; }
     if std::env::args().nth(1).as_deref()==Some("--open-associated") {
         if !winrust_common::proc::elevated() && let Some(target)=std::env::args().nth(2) {
             winrust_common::launch::open_associated(&target);

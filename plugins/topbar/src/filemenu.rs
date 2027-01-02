@@ -81,6 +81,7 @@ pub enum Do {
     /// The bar's own: Start's pins and the bar's.
     PinStart,
     PinBar,
+    Renderer(winrust_ui::renderer::Mode),
     /// Opens the whole list; and comes back.
     More,
     Less,

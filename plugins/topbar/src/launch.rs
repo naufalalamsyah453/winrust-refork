@@ -106,6 +106,7 @@ pub(crate) unsafe fn open(path: &[u16]) {
         return winrust_common::settings::open("windowsdefender:");
     }
     if winrust_common::files::route_explorer(&p,""){return}
+    if winrust_ui::renderer::launch_saved(&p) {return;}
     if p.to_lowercase().ends_with(".lnk") {
         bump(&p);
         // the pin of a Steam game is started by Steam, as its Start entry is: the game's own exe often fails outside it

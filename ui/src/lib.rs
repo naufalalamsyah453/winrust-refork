@@ -15,3 +15,4 @@ pub mod render;
 pub mod bench;
 pub mod selftest;
 pub mod probe;
+pub mod renderer;
