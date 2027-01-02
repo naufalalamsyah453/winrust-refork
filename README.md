@@ -52,6 +52,7 @@
 
 | Milestone | Scope |
 | --- | --- |
+| v0.9.2 | Fix Graphics Compatibility installation on Windows without Zstandard support in tar. |
 | v0.9.1 | Run with renderer, per-app launch preferences and optional graphics runtimes. Includes the v0.9.0 milestone. |
 | v0.9.0 | Explorer batch rename, per-user folder colors and WinRust Dialog for 32-bit COM clients. |
 | v0.8.99 | Stabilize text during hover redraws across WinRust UI surfaces. |
@@ -112,6 +113,10 @@
 | [v0.8.38](https://github.com/naufalalamsyah453/winrust-refork/releases/tag/v0.8.38) | Administration, interactive DxDiag routing, standard file dialog assistance and multiselect. |
 | [v0.8.37](https://github.com/naufalalamsyah453/winrust-refork/releases/tag/v0.8.37) | Published from [PR #3](https://github.com/naufalalamsyah453/winrust-refork/pull/3). P0 baseline and the P1 features below. |
 | Next | Desktop checks of the COM file picker (events, customization), P3 and wider picker compatibility. Third-party notifications remain deferred. |
+
+### Changes in v0.9.2
+
+The installer extracts verified DXVK and VKD3D-Proton downloads with built-in Gzip and Zstandard support. If installation rolled back in v0.9.1, run the v0.9.2 installer and select **Graphics Compatibility** again. Internet access is required for the downloads.
 
 ### Changes in v0.9.1
 
