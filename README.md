@@ -52,6 +52,7 @@
 
 | Milestone | Scope |
 | --- | --- |
+| v0.9.2 | Fix Graphics Compatibility installation on Windows without Zstandard support in tar. |
 | v0.9.1 | Run with renderer, per-app launch preferences and optional graphics runtimes. Includes the v0.9.0 milestone. |
 | v0.9.0 | Explorer batch rename, per-user folder colors and WinRust Dialog for 32-bit COM clients. |
 | v0.8.99 | Stabilize text during hover redraws across WinRust UI surfaces. |
@@ -113,12 +114,16 @@
 | [v0.8.37](https://github.com/naufalalamsyah453/winrust-refork/releases/tag/v0.8.37) | Published from [PR #3](https://github.com/naufalalamsyah453/winrust-refork/pull/3). P0 baseline and the P1 features below. |
 | Next | Desktop checks of the COM file picker (events, customization), P3 and wider picker compatibility. Third-party notifications remain deferred. |
 
+### Changes in v0.9.2
+
+The installer extracts verified DXVK and VKD3D-Proton downloads with built-in Gzip and Zstandard support. If installation rolled back in v0.9.1, run the v0.9.2 installer and select **Graphics Compatibility** again. Internet access is required for the downloads.
+
 ### Changes in v0.9.1
 
 **Run with renderer** appears on eligible local EXE files and shortcuts in WinRust Explorer, Desktop, Start and the taskbar. Select a mode, then Run. Check **Always use this renderer** to remember it for the executable in your Windows account. **Reset renderer** removes the preference. The setting applies to future launches through WinRust. A running game needs a restart.
 
 - The picker reads PE imports and recognizes common Unity and Unreal layouts. Vulkan-only imports hide the menu. A single native API uses normal launch. Engine-specific switches are available where recognized. For unresolved imports the picker offers manual translation. Launchers, custom loaders, Steam links and games choosing an API dynamically can evade detection.
-- For experimental translation, select **Graphics Compatibility** in the installer. It downloads [DXVK 3.2.1](https://github.com/doitsujin/dxvk/releases/tag/v3.2.1) and [vkd3d-proton 3.2](https://github.com/HansKristian-Work/vkd3d-proton/releases/tag/v3.2) from upstream, checks SHA-256, and installs available x64/x86 libraries under Program Files/WinRust/Graphics. Older Windows tar builds may need 7-Zip with Zstandard support. Deselect the component to remove it after closing games.
+- For experimental translation, select **Graphics Compatibility** in the installer. It downloads [DXVK 3.2.1](https://github.com/doitsujin/dxvk/releases/tag/v3.2.1) and [vkd3d-proton 3.2](https://github.com/HansKristian-Work/vkd3d-proton/releases/tag/v3.2) from upstream, checks SHA-256, and installs available x64/x86 libraries under Program Files/WinRust/Graphics. The installer reads Gzip and Zstandard archives directly. No external archive utility is required. Deselect the component to remove it after closing games.
 - Auto exposes both translation libraries to the newly launched process. The application still chooses the API. This is best effort on Windows. A game may load system libraries directly or launch another process. Loader and Vulkan version checks cannot guarantee device extension support. Avoid anti-cheat games. Windows libraries, game files and global DLL settings stay unchanged.
 
 ### Changes in v0.9.0

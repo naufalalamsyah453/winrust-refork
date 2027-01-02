@@ -1,6 +1,6 @@
 [package]
 name = "plugin-launcher"
-version = "0.9.1"
+version = "0.9.2"
 edition = "2024"
 rust-version.workspace = true
 license = "MIT OR Apache-2.0"
@@ -37,6 +37,9 @@ name = "installer-bin"
 path = "src/main.rs"
 
 [dependencies]
+flate2 = "1.1"
+ruzstd = "0.9.1"
+tar = { version = "0.4.47", default-features = false }
 winrust-common = { path = "common" }
 winrust-ui = { path = "ui" } # the window: host, widgets, Direct2D renderer
 ed25519-dalek = "2.1.1" # signed update manifests (src/update)
