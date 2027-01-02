@@ -71,7 +71,11 @@ impl Fm {
             }
             VK_BACK => self.up(cx),
             VK_F2 => {
-                if let Some(i) = self.current() {
+                if self.list.sel.len() > 1 {
+                    if !self.in_zip() && !self.virtual_dir() && !self.at_bin() && !self.at_pc() && !self.searching() {
+                        crate::organize::batch(self.hwnd, self.sel_paths());
+                    }
+                } else if let Some(i) = self.current() {
                     self.rename_begin(i, cx);
                 }
             }
@@ -890,6 +894,7 @@ impl App for Fm {
             }
             MSG_TICK => self.job = self.be.job(),
             MSG_RELOAD | MSG_DONE => {
+                winrust_ui::widgets::explorer::clear_folder_colors_cache();
                 self.job = self.be.job();
                 self.places = self.be.places(); // what was copied or deleted changed the free space of a drive
                 self.reload(cx);

@@ -1,6 +1,6 @@
 # WinRust REfork selected roadmap
 
-Baseline [v0.8.96 source](https://github.com/naufalalamsyah453/winrust-refork/commit/5a502254ce800618ebcf6226e2b28c0195f6519e). The order below is proposed. Only the Properties fix is in this patch. No release dates or version numbers are assigned.
+Baseline [v0.8.96 source](https://github.com/naufalalamsyah453/winrust-refork/commit/5a502254ce800618ebcf6226e2b28c0195f6519e). The order below is proposed. Section 1 targets v0.9.0. Interactive desktop checks remain pending.
 
 ## Current fix
 

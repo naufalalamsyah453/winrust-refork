@@ -52,6 +52,7 @@
 
 | Milestone | Scope |
 | --- | --- |
+| v0.9.0 | Explorer batch rename, per-user folder colors and WinRust Dialog for 32-bit COM clients. |
 | v0.8.99 | Stabilize text during hover redraws across WinRust UI surfaces. |
 | v0.8.98 | Fix: text no longer shakes or moves when numbers or other text change (all WinRust windows): digits are tabular by default, and text starts on a whole device pixel. |
 | v0.8.97 | Lock Properties dimensions during file and folder size calculations. |
@@ -110,6 +111,12 @@
 | [v0.8.38](https://github.com/naufalalamsyah453/winrust-refork/releases/tag/v0.8.38) | Administration, interactive DxDiag routing, standard file dialog assistance and multiselect. |
 | [v0.8.37](https://github.com/naufalalamsyah453/winrust-refork/releases/tag/v0.8.37) | Published from [PR #3](https://github.com/naufalalamsyah453/winrust-refork/pull/3). P0 baseline and the P1 features below. |
 | Next | Desktop checks of the COM file picker (events, customization), P3 and wider picker compatibility. Third-party notifications remain deferred. |
+
+### Changes in v0.9.0
+
+- **Batch rename** — Select multiple files or folders in Explorer and press F2. Try Photo-{n}-{name} for numbered names. Find and replace acts on the original stem. Review the preview before applying. Existing destinations block the batch. Runtime failures appear per item and successful renames stay in place.
+- **Folder color** — Right-click a folder and choose a color or Default. Explorer and WinRust Dialog share the same per-user path settings in list and grid views. No folder contents are modified. Moving a folder outside batch rename leaves its preference at the old path.
+- **WinRust Dialog** — The installer and updater include the x86 shim on 64-bit Windows. If the picker was already enabled, turn it off and on again in Settings, then reopen client applications. Existing third-party registrations can prevent activation. Legacy and custom pickers can still use their own UI.
 
 ### Changes in v0.8.99
 
@@ -346,7 +353,7 @@ The "Updates" row (bar panel) and About showed the version in `%ProgramFiles%\Wi
 
 ### Changes in v0.8.53
 
-**File picker: in-process applications.** `FileOpenDialog` / `FileSaveDialog` asked with `CLSCTX_INPROC_SERVER` never look at a `LocalServer32` entry, so those applications kept Windows' own dialog (the blink). The switch now also writes a per-user `InprocServer32` pointing at `winrust_dialog_shim.dll` (installed next to `topbar.exe`; an install from before it gets the file on the next update). The DLL never panics and never unloads; it asks the running bar for the dialog and, when the bar is not running or refuses, hands the request to `shell32.dll`'s own class factory. 32-bit applications are not covered. Uninstalling the bar removes the switch's registry entries, so no Open/Save dialog is left pointing at a missing file. The switch still asks for UAC and changes nothing in Windows Security.
+**File picker: in-process applications.** `FileOpenDialog` / `FileSaveDialog` asked with `CLSCTX_INPROC_SERVER` never look at a `LocalServer32` entry, so those applications kept Windows' own dialog (the blink). The switch now also writes a per-user `InprocServer32` pointing at `winrust_dialog_shim.dll` (installed next to `topbar.exe`; an install from before it gets the file on the next update). The DLL never panics and never unloads; it asks the running bar for the dialog and, when the bar is not running or refuses, hands the request to `shell32.dll`'s own class factory. 32-bit COM clients use the separate x86 DLL and registry view. Uninstalling the bar removes the switch's registry entries, so no Open/Save dialog is left pointing at a missing file. The switch still asks for UAC and changes nothing in Windows Security.
 
 ### Changes in v0.8.52
 

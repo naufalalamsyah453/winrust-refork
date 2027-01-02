@@ -548,6 +548,7 @@ pub fn build(f: &Facts, items: &[ShellItem], head: HeadIcon) -> Menu {
         Target::Folder => {
             rows.extend(open);
             if f.flags & rq::TAB != 0 {
+                rows.push(Row::line("Folder color…", FOLDER_OPEN, Do::Ours(Act::FolderColor)));
                 rows.push(Row::line(label("Открыть в новой вкладке", "Open in new tab", "新しいタブで開く", "Abrir em nova guia", "在新标签页中打开"), TAB, Do::Ours(Act::NewTab)).keys(&["Ctrl", "Enter"]));
             }
             rows.extend(paste());
@@ -562,6 +563,9 @@ pub fn build(f: &Facts, items: &[ShellItem], head: HeadIcon) -> Menu {
             rows.push(copy_path);
         }
         Target::Several => {
+            if f.flags & rq::TAB != 0 {
+                rows.push(Row::line("Batch rename…", RENAME, Do::Ours(Act::BatchRename)).keys(&["F2"]));
+            }
             rows.push(zip);
             rows.push(copy_path);
             rows.extend(send_to);
@@ -738,8 +742,10 @@ mod tests {
     #[test]
     fn a_selection_of_several_items_has_no_rename_or_open() {
         let mut f = facts(Target::Several);
-        f.flags = rq::DESKTOP;
         f.name = items_text(3);
+        f.flags = rq::TAB;
+        assert!(build(&f, &text_items(), head()).rows.iter().any(|r| r.act == Do::Ours(Act::BatchRename)));
+        f.flags = rq::DESKTOP;
         let m = build(&f, &text_items(), head());
         assert!(m.quick.iter().all(|q| q.act != Do::Ours(Act::Rename)));
         let l = labels(&m.rows);
@@ -797,6 +803,7 @@ mod tests {
         let m = build(&f, &text_items(), head());
         assert!(m.rows.iter().any(|r| r.act == Do::Ours(Act::NewTab)));
         assert!(m.rows.iter().any(|r| r.act == Do::Ours(Act::TogglePin)));
+        assert!(m.rows.iter().any(|r| r.act == Do::Ours(Act::FolderColor)));
         assert!(m.quick.iter().all(|q| q.d != SHARE), "no Share tile on a folder");
         f.flags = rq::DESKTOP;
         let m = build(&f, &text_items(), head());

@@ -153,6 +153,26 @@ pub extern "system" fn DllCanUnloadNow() -> HRESULT {
 mod tests {
     use super::*;
 
+    #[cfg(target_arch = "x86")]
+    #[test]
+    fn x86_release_exports_com_factory_for_both_dialogs() {
+        use std::os::windows::ffi::OsStrExt;
+        let Some(path) = std::env::var_os("WINRUST_TEST_SHIM") else { return };
+        let path: Vec<u16> = path.encode_wide().chain(Some(0)).collect();
+        unsafe {
+            let module = LoadLibraryW(PCWSTR(path.as_ptr())).unwrap();
+            assert!(GetProcAddress(module, s!("DllCanUnloadNow")).is_some());
+            let entry = GetProcAddress(module, s!("DllGetClassObject")).unwrap();
+            let get: unsafe extern "system" fn(*const GUID, *const GUID, *mut *mut c_void) -> HRESULT = std::mem::transmute(entry);
+            for id in [FILE_OPEN_DIALOG, FILE_SAVE_DIALOG] {
+                let mut raw = null_mut();
+                get(&id, &IClassFactory::IID, &mut raw).ok().unwrap();
+                assert!(!raw.is_null());
+                drop(IClassFactory::from_raw(raw));
+            }
+        }
+    }
+
     #[test]
     fn only_the_bar_is_the_bar() {
         assert!(is_bar_exe(r"C:\Program Files\topbar\topbar.exe"));

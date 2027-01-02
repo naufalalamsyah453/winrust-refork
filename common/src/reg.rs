@@ -267,3 +267,5 @@ pub fn set_binary(path: &str, name: &str, bytes: &[u8]) -> bool {
     // SAFETY: RegSetKeyValue copies exactly the slice supplied here.
     unsafe { RegSetKeyValueW(root, sub.as_ptr(), w(name).as_ptr(), REG_BINARY, bytes.as_ptr().cast(), size) == 0 }
 }
+
+pub mod dialogs;

@@ -271,10 +271,69 @@ pub fn ext_of(name: &str) -> &'static str {
     KNOWN.iter().find(|k| k.eq_ignore_ascii_case(e)).copied().unwrap_or("")
 }
 
+const COLORS_KEY: &str = r"HKCU\Software\WinRust\FolderColors";
+pub const FOLDER_COLORS: [(&str, u32); 7] = [
+    ("Default", 0xf6c453), ("Blue", 0x68adff), ("Green", 0x55ce97),
+    ("Coral", 0xff8074), ("Purple", 0xb592fa), ("Pink", 0xed89bf), ("Slate", 0x94a3b8),
+];
+
+// Do not reopen a registry key for every visible folder on every animation frame.
+thread_local! {
+    static COLOR_CACHE: std::cell::RefCell<(std::time::Instant, std::collections::HashMap<std::path::PathBuf,usize>)> =
+        std::cell::RefCell::new((std::time::Instant::now(),std::collections::HashMap::new()));
+}
+
+fn cached_color(path: &std::path::Path) -> usize {
+    if path.as_os_str().is_empty() { return 0; }
+    COLOR_CACHE.with(|cache| {
+        let mut state = cache.borrow_mut();
+        if state.0.elapsed().as_millis() >= 750 || state.1.len() >= 2048 {
+            state.0 = std::time::Instant::now();
+            state.1.clear();
+        }
+        if let Some(&i) = state.1.get(path) { return i; }
+        let i = folder_color(path);
+        state.1.insert(path.to_owned(),i);
+        i
+    })
+}
+
+pub fn clear_folder_colors_cache() {
+    COLOR_CACHE.with(|cache| cache.borrow_mut().1.clear());
+}
+
+pub fn set_folder_color(path: &std::path::Path, index: usize) -> bool {
+    let Some(name) = path.to_str() else { return false };
+    if index == 0 {
+        winrust_common::reg::delete_value(COLORS_KEY, name)
+    } else {
+        index < FOLDER_COLORS.len() && winrust_common::reg::set_dword(COLORS_KEY, name, index as u32)
+    }
+}
+
+pub fn folder_color(path: &std::path::Path) -> usize {
+    path.to_str().filter(|s| !s.is_empty())
+        .and_then(|s| winrust_common::reg::get_dword(COLORS_KEY, s))
+        .map(|n| n as usize).filter(|&i| i < FOLDER_COLORS.len()).unwrap_or(0)
+}
+
 /// Draws an icon of `size` DIPs centred at `(cx, cy)`: the plates, then the glyph (`stroke` is the glyph's stroke in icon units: 1.6 at
 /// 22 px, 1.25 at 56, 1.1 at 84). `badge` puts the extension on a file's front plate (the big icons).
 pub fn icon(c: &mut Canvas<'_>, kind: IconKind, (cx, cy): (f32, f32), size: f32, stroke: f32, with_badge: bool) {
-    let p = plates(kind);
+    path_icon(c, kind, (cx, cy), size, stroke, with_badge, std::path::Path::new(""));
+}
+
+pub fn path_icon(c: &mut Canvas<'_>, kind: IconKind, (cx, cy): (f32, f32), size: f32, stroke: f32, with_badge: bool, path: &std::path::Path) {
+    let mut p = plates(kind);
+    if matches!(kind, IconKind::Folder(_)) {
+        let i = cached_color(path);
+        if i != 0 {
+            let color = FOLDER_COLORS[i].1;
+            p.c1 = rgb((color >> 1 & 0x7f7f7f) + (color >> 2 & 0x3f3f3f));
+            p.c2 = rgb(color);
+            p.gc = rgb(color >> 1 & 0x7f7f7f);
+        }
+    }
     c.glyph(p.back, (cx, cy), size, p.c1);
     c.glyph(p.front, (cx, cy), size, p.c2);
     if !p.glyph.is_empty() {
