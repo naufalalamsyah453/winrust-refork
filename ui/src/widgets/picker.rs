@@ -1008,7 +1008,7 @@ impl Picker {
                 let label = (r.h*0.36).clamp(1.0,32.0);
                 let box_ = Rect::new(r.x+4.0,r.y+3.0,r.w-8.0,(r.h-label-6.0).max(1.0));
                 if !self.media.show(c,&path,box_) {
-                    ex::icon(c,icon,(r.cx(),box_.cy()),(32.0*scale).min(box_.h),1.5,false);
+                    ex::path_icon(c,icon,(r.cx(),box_.cy()),(32.0*scale).min(box_.h),1.5,false, &path);
                 }
                 c.text_fit(&name,Rect::new(r.x+4.0,r.y+r.h-label,r.w-8.0,label),ex::SMALL,ex::T1,Align::Center);
                 continue;
@@ -1016,7 +1016,7 @@ impl Picker {
             let size = (r.h-4.0).max(1.0);
             let box_ = Rect::new(r.x+6.0,r.y+2.0,size,size);
             if !self.media.show(c,&path,box_) {
-                ex::icon(c,icon,(box_.cx(),r.cy()),size.min(18.0*scale),1.5,false);
+                ex::path_icon(c,icon,(box_.cx(),r.cy()),size.min(18.0*scale),1.5,false, &path);
             }
             let reserve = if columns { 268.0 } else if details { 112.0 } else { 8.0 };
             let inset = size+12.0;

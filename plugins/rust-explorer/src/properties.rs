@@ -134,7 +134,7 @@ fn association(p:&Path)->(String,String){
         })).unwrap_or(prog);
     (friendly,app)
 }
-fn valid_name(name:&str)->bool{
+pub(crate) fn valid_name(name:&str)->bool{
     !name.is_empty()&&name!="."&&name!=".."&&!name.ends_with(['.',' '])&&!name.chars().any(|c|c.is_control()||matches!(c,'\\'|'/'|':'|'*'|'?'|'"'|'<'|'>'|'|'))
 }
 

@@ -370,19 +370,7 @@ pub fn set_file_picker_override(on: bool) -> bool {
 /// Does the actual registry write/remove; called only from the elevated relaunch (see `set_file_picker_override` and
 /// `main.rs`'s `--file-picker-install`/`--file-picker-uninstall` handling). Not gated behind any Windows Security change.
 pub fn apply_file_picker_override(on: bool) -> bool {
-    let cmd = crate::picker_override::command_line(&topbar_exe().to_string_lossy());
-    if on {
-        crate::picker_override::install_all(&cmd, shim_dll().as_deref(), |p, n, v| winrust_common::reg::set_text(p, n, v), |p| winrust_common::reg::delete_key(p), tidy_clsid_key)
-    } else {
-        crate::picker_override::uninstall_all(|p| winrust_common::reg::delete_key(p), tidy_clsid_key)
-    }
-}
-
-/// Removes a per-user CLSID key only when nothing is left in it (no subkey, no default value): another program's entry stays.
-fn tidy_clsid_key(path: &str) {
-    if winrust_common::reg::subkeys(path).is_empty() && winrust_common::reg::get_text(path, "").is_none() {
-        winrust_common::reg::delete_key(path);
-    }
+    winrust_common::reg::dialogs::configure(&topbar_exe(), on)
 }
 
 /// Like `run_elevated_hidden`, but shows Windows' own UAC prompt and the program's own window (no `SEE_MASK_FLAG_NO_UI`/`SW_HIDE`):

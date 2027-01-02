@@ -593,6 +593,10 @@ unsafe fn file_pick(from: isize, session: u32, paths: &[String], d: &filemenu::D
     match d {
         Do::Shell(id) => _ = send_act(to, session, Act::Item(*id)),
         Do::Ours(a) => _ = send_act(to, session, *a),
+        Do::Renderer(mode) => {
+            _ = send_act(to, session, Act::Done);
+            if let [p] = paths { winrust_ui::renderer::show(p,Some(*mode)); }
+        }
         Do::PinStart => {
             if let Some(p) = paths.first() {
                 apps::start_toggle(p);
@@ -647,7 +651,17 @@ pub(crate) unsafe fn file_menu(req: &winrust_common::filemenu::Request, from: HW
         }
     }
     let (facts, head) = file_facts(req, s);
-    let menu = filemenu::build(&facts, &req.items, head);
+    let mut menu = filemenu::build(&facts, &req.items, head);
+    if let [path] = req.paths.as_slice() {
+        use winrust_ui::renderer;
+        use filemenu::{Row,Do,Under};
+        let modes=renderer::choices(path);
+        if !modes.is_empty() {
+            let rows=modes.into_iter().map(|m|Row::line(m.label(),renderer::ICON,Do::Renderer(m))).collect();
+            let entry=Row::line(renderer::TITLE,renderer::ICON,Do::Nothing).under(Under::Items(rows));
+            menu.rows.insert(menu.rows.len().min(1),entry);
+        }
+    }
     let (session, paths, to) = (req.session, req.paths.clone(), from as isize);
     let inbox: ui::file_menu::Inbox = Rc::default();
     FILE_MENU.set(Some((session, Rc::clone(&inbox))));

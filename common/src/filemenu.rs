@@ -365,6 +365,8 @@ pub enum Act {
     /// Read submenu `n` (the bar waits for [`TAG_SUB`]).
     Fill(u32),
     Rename,
+    BatchRename,
+    FolderColor,
     Zip,
     /// "Extract here" for archives.
     Extract,
@@ -389,6 +391,8 @@ impl Act {
             Act::Item(n) => (1, n),
             Act::Fill(n) => (2, n),
             Act::Rename => (3, 0),
+            Act::BatchRename => (12, 0),
+            Act::FolderColor => (13, 0),
             Act::Zip => (4, 0),
             Act::Extract => (5, 0),
             Act::CopyPath => (6, 0),
@@ -411,6 +415,8 @@ impl Act {
             1 => Act::Item(n),
             2 => Act::Fill(n),
             3 => plain(Act::Rename)?,
+            12 => plain(Act::BatchRename)?,
+            13 => plain(Act::FolderColor)?,
             4 => plain(Act::Zip)?,
             5 => plain(Act::Extract)?,
             6 => plain(Act::CopyPath)?,
@@ -796,7 +802,7 @@ mod tests {
 
     #[test]
     fn an_act_survives_the_trip_and_garbage_is_refused() {
-        let all = [Act::Item(0x7FFF), Act::Item(1), Act::Fill(3), Act::Rename, Act::Zip, Act::Extract, Act::CopyPath, Act::NewTab, Act::Terminal, Act::TogglePin, Act::Reveal, Act::Done];
+        let all = [Act::Item(0x7FFF), Act::Item(1), Act::Fill(3), Act::Rename, Act::BatchRename, Act::FolderColor, Act::Zip, Act::Extract, Act::CopyPath, Act::NewTab, Act::Terminal, Act::TogglePin, Act::Reveal, Act::Done];
         let mut seen = Vec::new();
         for a in all {
             for s in [0u32, 1, u32::MAX] {

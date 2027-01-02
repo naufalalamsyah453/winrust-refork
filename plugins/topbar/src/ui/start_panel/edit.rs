@@ -179,6 +179,12 @@ impl StartPanel {
         let item = |icon: &'static str, label: &str, act: Act| MenuRow::Item { icon, label: label.to_string(), act, danger: false, on: false, hint: "" };
         let mut v = Vec::new();
         match s {
+            SubOf::Renderer => {
+                let path=winrust_common::from_wide(&app.path);
+                for mode in winrust_ui::renderer::choices(&path) {
+                    v.push(item(winrust_ui::renderer::ICON,mode.label(),Act::Renderer(app.clone(),mode)));
+                }
+            }
             SubOf::Properties => {
                 v.push(MenuRow::Head(app.name.clone()));
                 v.push(MenuRow::Head(String::from_utf16_lossy(&app.path).trim_end_matches('\0').to_string()));
@@ -251,6 +257,9 @@ impl StartPanel {
                 }
                 v.push(self.start_pin_row(app));
                 v.push(self.bar_row(app));
+                if !self.fixed && !winrust_ui::renderer::choices(&winrust_common::from_wide(&app.path)).is_empty() {
+                    v.insert(1,MenuRow::Sub {icon:winrust_ui::renderer::ICON,label:winrust_ui::renderer::TITLE.into(),note:String::new(),of:SubOf::Renderer});
+                }
                 v.push(MenuRow::Sub { icon:G_PROPERTIES, label:t!("Свойства","Properties",ja:"プロパティ",pt:"Propriedades",zh:"属性").to_string(), note:String::new(), of:SubOf::Properties });
                 // a destructive row stands apart, in the danger colour (as "Delete tab" does)
                 if let Some(r) = (self.removal)(app) {
@@ -271,6 +280,9 @@ impl StartPanel {
                 }
                 v.push(self.start_pin_row(app));
                 v.push(self.bar_row(app));
+                if !self.fixed && !winrust_ui::renderer::choices(&winrust_common::from_wide(&app.path)).is_empty() {
+                    v.insert(1,MenuRow::Sub {icon:winrust_ui::renderer::ICON,label:winrust_ui::renderer::TITLE.into(),note:String::new(),of:SubOf::Renderer});
+                }
                 v.push(MenuRow::Sub { icon:G_PROPERTIES, label:t!("Свойства","Properties",ja:"プロパティ",pt:"Propriedades",zh:"属性").to_string(), note:String::new(), of:SubOf::Properties });
                 if !self.tabs.tabs.is_empty() {
                     v.push(MenuRow::Rule);
@@ -340,6 +352,7 @@ impl StartPanel {
                 cx.close_then(move || on(DeskPick::MainWallpaper(i)));
             }
             Act::Open(app) => self.launch(app, cx),
+            Act::Renderer(app,mode) => cx.close_then(move || winrust_ui::renderer::show(&winrust_common::from_wide(&app.path),Some(mode))),
             Act::AppIcon(..) | Act::Admin(_) | Act::Reveal(_) | Act::Pin(_) if self.fixed => cx.close(),
             Act::Admin(app) => cx.close_then(move || apps::launch_admin(&app)),
             Act::AppIcon(app,reset) => cx.close_then(move || apps::change_app_icon(app, reset)),

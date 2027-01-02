@@ -248,6 +248,10 @@ pub(crate) fn open_file(h: HWND, p: PathBuf, done: u32) {
         },
         None => p,
     };
+    if winrust_ui::renderer::launch_saved(&p.to_string_lossy()) {
+        told(h as isize,done,asked,33);
+        return;
+    }
     // an app the user chose in "Open with" > "Always use this app" (WinRust's own list; Windows' associations are not touched)
     if let Some(exe) = p.extension().and_then(|e| e.to_str()).and_then(winrust_common::openwith::get) {
         // the normal session token, even if the file manager runs elevated

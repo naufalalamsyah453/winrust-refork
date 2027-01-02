@@ -39,6 +39,9 @@ pub const I_OPEN_TAB: usize = 2;
 pub const I_CUT: usize = 3;
 pub const I_COPY: usize = 4;
 pub const I_COPY_PATH: usize = 6;
+const I_RENDERER: usize = 21;
+const I_BATCH: usize = 19;
+const I_COLOR: usize = 20;
 pub const I_RENAME: usize = 7;
 pub const I_ZIP: usize = 8;
 pub const I_EXTRACT: usize = 9;
@@ -312,6 +315,9 @@ impl Fm {
             } else if matches!(self.rows[i].name.rsplit('.').next().map(str::to_ascii_lowercase).as_deref(), Some("exe" | "bat" | "cmd" | "msi" | "lnk")) && !zip {
                 v.push(MenuItem::new(t!("Запуск от имени администратора", "Run as administrator", ja: "管理者として実行", pt: "Executar como administrador", zh: "以管理员身份运行")).icon(ic::OPEN).value(I_RUNAS));
             }
+            if !self.rows[i].dir && !zip && !winrust_ui::renderer::choices(&self.row_path(i).to_string_lossy()).is_empty() {
+                v.push(MenuItem::new(winrust_ui::renderer::TITLE).icon(winrust_ui::renderer::ICON).value(I_RENDERER));
+            }
             if !self.rows[i].dir && !zip {
                 v.push(MenuItem::new(t!("Выбрать приложение", "Choose another app", ja: "別のアプリを選択", pt: "Escolher outro aplicativo", zh: "选择其他应用")).icon(ic::OPEN).value(I_CHOOSE_APP));
             }
@@ -325,6 +331,13 @@ impl Fm {
         if self.paste_menu_target.is_some() { v.push(self.paste_into_item()); }
         v.push(MenuItem::new(t!("Копировать как путь", "Copy as path", ja: "パスのコピー", pt: "Copiar como caminho", zh: "复制文件地址")).icon(ic::COPY_PATH).value(I_COPY_PATH));
         v.push(MenuItem::sep());
+        if !searching && !zip && !self.virtual_dir() {
+            if sel.len() > 1 {
+                v.push(MenuItem::new("Batch rename…").icon(ic::REN).kbd("F2").value(I_BATCH));
+            } else if one.is_some_and(|i| self.rows[i].dir) {
+                v.push(MenuItem::new("Folder color…").icon(ic::TAB).value(I_COLOR));
+            }
+        }
         if let Some(i) = one {
             if !searching && !zip {
                 v.push(MenuItem::new(t!("Переименовать", "Rename", ja: "名前の変更", pt: "Renomear", zh: "重命名")).icon(ic::REN).kbd("F2").value(I_RENAME));
@@ -398,6 +411,9 @@ impl Fm {
                 }
             }
             I_COPY_PATH => self.be.run(self.hwnd, Do::CopyPaths(paths)),
+            I_RENDERER => if let [p]=paths.as_slice() {winrust_ui::renderer::show(&p.to_string_lossy(),None);},
+            I_BATCH => crate::organize::batch(self.hwnd, paths),
+            I_COLOR => if let [p] = paths.as_slice() { crate::organize::color(self.hwnd, p.clone()); },
             I_RENAME => {
                 if let Some(i) = one {
                     self.rename_begin(i, cx);

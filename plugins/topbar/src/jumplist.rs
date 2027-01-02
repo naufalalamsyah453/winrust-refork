@@ -26,6 +26,7 @@ pub(crate) unsafe fn jump_list(h: i32) {
     #[derive(Clone, Copy)]
     enum A {
         Open,
+        Renderer,
         Pin,
         Left,
         Right,
@@ -71,6 +72,9 @@ pub(crate) unsafe fn jump_list(h: i32) {
     };
     if !launch.is_empty() {
         add(A::Open, "M4 5h16v14H4zM12 9v6M9 12h6", if wins.is_empty() { t!("Открыть", "Open", ja: "開く", pt: "Abrir", zh: "打开") } else { t!("Новое окно", "New window", ja: "新しいウィンドウ", pt: "Nova janela", zh: "新建窗口") });
+    }
+    if !winrust_ui::renderer::choices(&launch).is_empty() {
+        add(A::Renderer,winrust_ui::renderer::ICON,winrust_ui::renderer::TITLE);
     }
     for (action,icon,label) in capture_menu::actions(&wins) {
         add(A::Capture(action),icon,label);
@@ -137,6 +141,7 @@ pub(crate) unsafe fn jump_list(h: i32) {
             Pick::Act(i) => match what.get(i).copied() {
                 // an app found by its window (no pin) starts the way it was resolved: a Java app with its jar, as the user
                 Some(A::Capture(action)) => capture_menu::choose(&wins,action,anchor),
+                Some(A::Renderer) => winrust_ui::renderer::show(&launch,None),
                 Some(A::Open) => match &app {
                     Some(a) if lnk.is_empty() => a.start(),
                     _ => open(&wide(&launch)),

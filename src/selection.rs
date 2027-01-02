@@ -21,7 +21,7 @@ pub(crate) const WINDOWS_TOOLS: [&str; 6] = ["rs-notepad", "rs-calc", "rs-regedi
 
 pub(crate) const SETTINGS_TOOLS: [&str; 12] = ["wr-security", "wr-dxdiag", "wr-sysdm", "wr-msconfig", "wr-fonts", "wr-services", "wr-tasks", "wr-resources", "wr-performance", "wr-computer", "wr-firewall", "wr-credentials"];
 pub(crate) fn selected_by_default(name: &str, installed: bool) -> bool {
-    (name != RUST_EXPLORER && name != EXPLORER_APP && !WINDOWS_TOOLS.contains(&name) && !SETTINGS_TOOLS.contains(&name)) || installed
+    (name != "graphics" && name != RUST_EXPLORER && name != EXPLORER_APP && !WINDOWS_TOOLS.contains(&name) && !SETTINGS_TOOLS.contains(&name)) || installed
 }
 
 /// Explicit names and `all` as table indices, in install order whatever the order of the arguments (topbar before rust-explorer); `Err` is the first unknown name.
@@ -51,13 +51,13 @@ pub(crate) fn express_pick(name: &str, bulk: bool, installed: bool) -> bool {
 /// rtaskmgr-win32 is started in place of taskmgr.exe, topbar hides the taskbar and takes the desktop's hot keys, rust-explorer becomes
 /// the shell and changes services, debloat disables services and sets policies, purge removes apps for good.
 pub(crate) fn replaces_nothing(name: &str) -> bool {
-    matches!(name, "winrust-disk" | "photoview" | "videoview" | "rust-settings" | "rs-term" | EXPLORER_APP)
+    matches!(name, "graphics" | "winrust-disk" | "photoview" | "videoview" | "rust-settings" | "rs-term" | EXPLORER_APP)
 }
 
 /// The "Safe set" choice of the window: exactly the modules that replace nothing, and everything already installed stays (the choice
 /// never removes anything).
 pub(crate) fn safe_pick(name: &str, installed: bool) -> bool {
-    installed || replaces_nothing(name)
+    installed || (name != "graphics" && replaces_nothing(name))
 }
 
 /// What the window's button does with the switches: (to remove, to install). A switch says "I want this installed", so
@@ -133,6 +133,8 @@ mod tests {
 
     #[test]
     fn express_installs_the_safe_set_and_keeps_what_is_there() {
+        assert!(!express_pick("graphics",true,false) && !safe_pick("graphics",false));
+        assert!(express_pick("graphics",true,true));
         assert!(express_pick("topbar", true, false));
         assert!(!express_pick(RUST_EXPLORER, true, false), "Explorer is replaced only on request");
         assert!(express_pick(RUST_EXPLORER, true, true), "an installed one is not removed");

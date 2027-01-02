@@ -946,6 +946,8 @@ pub(crate) fn act_with(w: &dyn Win, hw: *mut c_void, wp: usize, lp: isize) {
             // the shell's own: run on its worker (which tells the window to reload when it is done); the menu is let go after
             if let Some(w) = &s.worker { w.send(Cmd::Run(hw as isize, id, session)); }
         }
+        Act::BatchRename => if !crate::desk() { crate::organize::batch(hw as isize, s.paths.clone()); },
+        Act::FolderColor => if !crate::desk() && let [p] = s.paths.as_slice() { crate::organize::color(hw as isize, p.clone()); },
         Act::Rename => match s.paths.as_slice() { [p] => w.rename_path(hw, p), _ => w.rename(hw) },
         Act::Zip => {
             let base = if s.paths.len() == 1 { s.paths[0].file_stem().unwrap_or_default().to_string_lossy().into_owned() } else { s.dir.file_name().map_or("Archive".into(), |n| n.to_string_lossy().into_owned()) };

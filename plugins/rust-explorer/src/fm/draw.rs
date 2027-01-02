@@ -686,7 +686,7 @@ impl Fm {
                         }
                     }
                     if !shown {
-                        look::icon(c, kinds(i), ic, size, 1.6, false);
+                        look::path_icon(c, kinds(i), ic, size, 1.6, false, &path);
                     }
                     if is_cut {
                         // The small marker is on the icon, never part of the filename.
@@ -847,7 +847,7 @@ impl Fm {
                     }
                 }
                 if !shown {
-                    look::icon(c, row_kind(rows, drives, bin, places, &dir, pc, i), centre, 56.0 * scale, 1.25, true);
+                    look::path_icon(c, row_kind(rows, drives, bin, places, &dir, pc, i), centre, 56.0 * scale, 1.25, true, &path);
                 }
                 if is_cut {
                     let tag = Rect::new(centre.0 + 12.0, centre.1 + 12.0, 28.0, 15.0);
@@ -1030,7 +1030,7 @@ impl Fm {
                 }
             }
             if !shown {
-                look::icon(c, kind, (box_.cx(), box_.cy()), 84.0, 1.1, true);
+                look::path_icon(c, kind, (box_.cx(), box_.cy()), 84.0, 1.1, true, &path);
             }
             y += 150.0 + 14.0;
             let name = self.shown_name(i);

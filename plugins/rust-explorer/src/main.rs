@@ -46,6 +46,7 @@ mod fm; // the file manager window (winrust-ui): tabs, toolbar, sidebar, table, 
 mod rows; // a folder's rows: listing, order, date groups, the texts of the columns
 mod files; // open, run as administrator, properties, new, paste; files out of a .zip
 mod filedialogs; // WinRust-owned Properties and Open with windows
+mod organize;
 mod properties; // detailed filesystem property pages
 mod gate; // one start at a time for a file, and whether it is still starting
 mod search; // the rust-search services, or a walk of the folder
@@ -159,6 +160,7 @@ fn render_language(args: &[String]) {
 }
 
 fn main() {
+    if winrust_ui::renderer::handle_args() { return; }
     winrust_common::crash::install("rust-explorer"); // a panic leaves its message in %LOCALAPPDATA%\WinRust\crash.log before the abort
     // The renders, the benchmark and the self-tests come first of all: they run on a made-up machine (no folder of this one is read,
     // nothing is changed), and the window they make is never the desktop.

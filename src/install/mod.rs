@@ -2,6 +2,7 @@
 //! process/registry helpers, the embedded payload, and one file per plugin with its install/uninstall pair.
 use crate::*;
 mod disk_move;
+pub(crate) mod graphics;
 pub(crate) mod explorer;
 mod journal;
 mod search;
